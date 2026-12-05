@@ -1,5 +1,5 @@
 /* عاداتي برو — عامل الخدمة للعمل دون إنترنت */
-const CACHE = 'habits-pro-v3';
+const CACHE = 'habits-pro-v4';
 const ASSETS = [
   './',
   'index.html',
@@ -16,7 +16,7 @@ self.addEventListener('install', (event) => {
   event.waitUntil(
     // كل ملف يُخزن مستقلاً: فشل ملف واحد (مثل أيقونة) لا يوقف العمل دون إنترنت
     caches.open(CACHE)
-      .then((cache) => Promise.allSettled(ASSETS.map((asset) => cache.add(asset))))
+      .then((cache) => Promise.allSettled(ASSETS.map((asset) => cache.add(new Request(asset, { cache: 'reload' })))))
       .then(() => self.skipWaiting())
   );
 });
