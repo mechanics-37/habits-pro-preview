@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="عاداتي برو">
+<meta name="theme-color" content="#F2F2F7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<title>عاداتي برو — متتبع العادات الاحترافي</title>
+<meta name="description" content="تطبيق عربي احترافي لتتبع العادات اليومية وبناء روتين ناجح مع إحصائيات متقدمة وملخص أسبوعي">
+<meta name="keywords" content="عادات, تتبع العادات, إنتاجية, تطوير الذات, روتين يومي, عاداتي برو">
+<meta name="author" content="عاداتي برو">
+<meta name="robots" content="index, follow">
+<meta property="og:type" content="website">
+<meta property="og:title" content="عاداتي برو — متتبع العادات الاحترافي">
+<meta property="og:description" content="تطبيق عربي احترافي لتتبع العادات اليومية وبناء روتين ناجح">
+<meta property="og:locale" content="ar_AR">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' blob:;">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<a href="#main-content" class="skip-link">انتقل إلى المحتوى الرئيسي</a>
+<svg width="0" height="0" style="position:absolute;width:0;height:0;overflow:hidden;" aria-hidden="true">
+  <defs>
+    <linearGradient id="ringGradient" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#34C759"/>
+      <stop offset="100%" stop-color="#007AFF"/>
+    </linearGradient>
+  </defs>
+</svg>
+<div id="app-loading" class="skeleton" style="position:fixed;top:0;left:0;right:0;height:100vh;z-index:9999;display:none;"></div>
+
+<header class="header" aria-label="رأس الصفحة">
+  <div class="header-top">
+    <div class="header-greeting">
+      <div class="greeting-label" id="greetingLabel">صباح الخير</div>
+      <div class="greeting-title" id="greetingTitle">عاداتك بانتظارك</div>
+      <div class="header-date" id="headerDate">—</div>
+    </div>
+    <div class="progress-ring-wrap">
+      <svg class="progress-ring-svg" viewBox="0 0 58 58">
+        <circle class="progress-ring-bg" cx="29" cy="29" r="25"/>
+        <circle class="progress-ring-fill" id="progressRing" cx="29" cy="29" r="25" stroke-dasharray="157.08" stroke-dashoffset="157.08"/>
+      </svg>
+      <div class="progress-ring-text" id="progressText">0%</div>
+    </div>
+    <button type="button" class="header-icon-btn" id="settingsBtn" aria-label="الإعدادات">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+    </button>
+  </div>
+  <div class="stats-bar">
+    <div class="stat-chip"><div class="stat-chip-value" id="statDone">0</div><div class="stat-chip-label">منجزة</div></div>
+    <div class="stat-chip"><div class="stat-chip-value" id="statPending">0</div><div class="stat-chip-label">متبقية</div></div>
+    <div class="stat-chip"><div class="stat-chip-value"><span>🔥</span><span id="statBestStreak">0</span></div><div class="stat-chip-label">أطول سلسلة</div></div>
+  </div>
+</header>
+
+<div class="filters" id="filters">
+  <button type="button" class="filter-chip active" data-filter="all">الكل <span class="filter-chip-count" id="countAll">0</span></button>
+  <button type="button" class="filter-chip" data-filter="today">اليوم <span class="filter-chip-count" id="countToday">0</span></button>
+  <button type="button" class="filter-chip" data-filter="pending">متبقية <span class="filter-chip-count" id="countPending">0</span></button>
+  <button type="button" class="filter-chip" data-filter="strong">قوية <span class="filter-chip-count" id="countStrong">0</span></button>
+  <button type="button" class="filter-chip" data-filter="weak">ضعيفة <span class="filter-chip-count" id="countWeak">0</span></button>
+</div>
+
+<main id="main-content" aria-label="المحتوى الرئيسي">
+  <div id="homeView">
+    <div class="list-header" id="listHeader" style="display:none">
+      <div class="list-title">عاداتي</div>
+      <button type="button" class="sort-btn" id="sortBtn"><span id="sortLabel">حسب السلسلة</span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"/></svg></button>
+    </div>
+    <div id="habitList"></div>
+  </div>
+  <div id="otherView"></div>
+</main>
+
+<nav class="bottom-nav" role="tablist" aria-label="التنقل بين الشاشات">
+  <button type="button" class="nav-item active" data-view="home" role="tab" aria-selected="true" aria-label="الرئيسية">
+    <svg viewBox="0 0 24 24"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+    <span>الرئيسية</span>
+  </button>
+  <button type="button" class="nav-item" data-view="focus" role="tab" aria-selected="false" aria-label="وضع التركيز">
+    <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg>
+    <span>التركيز</span>
+  </button>
+  <button type="button" class="nav-item" data-view="insights" role="tab" aria-selected="false" aria-label="الإحصائيات">
+    <svg viewBox="0 0 24 24"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+    <span>إحصائيات</span>
+  </button>
+  <button type="button" class="nav-item" data-view="garden" role="tab" aria-selected="false" aria-label="حديقة السلاسل">
+    <svg viewBox="0 0 24 24"><path d="M12 22V8"/><path d="M12 8c0-3 2-5 5-5s5 2 5 5-2 5-5 5h-5z"/><path d="M12 8c0-3-2-5-5-5S2 5 2 8s2 5 5 5h5z"/></svg>
+    <span>الحديقة</span>
+  </button>
+  <button type="button" class="nav-item" data-view="achievements" role="tab" aria-selected="false" aria-label="الإنجازات">
+    <svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="7"/><polyline points="8.21 13.89 7 23 12 20 17 23 15.79 13.88"/></svg>
+    <span>الإنجازات</span>
+  </button>
+</nav>
+
+<button type="button" class="fab" id="fabBtn" aria-label="إضافة عادة">
+  <svg viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+</button>
+
+<!-- Editor Modal -->
+<div class="modal-overlay" id="editorOverlay" role="dialog" aria-modal="true" aria-labelledby="editorTitle">
+  <div class="modal" role="document">
+    <div class="modal-handle"></div>
+    <div class="modal-header">
+      <button type="button" class="modal-btn muted" id="editorCancel">إلغاء</button>
+      <div class="modal-title" id="editorTitle">عادة جديدة</div>
+      <button type="button" class="modal-btn" id="editorSave">حفظ</button>
+    </div>
+    <div class="modal-section">
+      <label class="modal-label" for="habitNameInput">اسم العادة</label>
+      <input type="text" class="text-input" id="habitNameInput" placeholder="مثال: قراءة 20 دقيقة" maxlength="60">
+    </div>
+    <div class="modal-section">
+      <div class="modal-label">نوع العادة</div>
+      <div class="segmented" id="habitTypeSegmented" role="group" aria-label="نوع العادة">
+        <button class="segmented-btn active" data-htype="normal">عادية</button>
+        <button class="segmented-btn" data-htype="quant">كمية</button>
+        <button class="segmented-btn" data-htype="negative">سلبية</button>
+      </div>
+    </div>
+    <div class="modal-section" id="quantOptions" style="display:none">
+      <div class="modal-label">الهدف اليومي</div>
+      <div class="stepper">
+        <button type="button" class="stepper-btn" id="targetMinus">−</button>
+        <div><span class="stepper-value" id="targetValue">8</span> <span class="stepper-unit" id="targetUnit">أكواب</span></div>
+        <button type="button" class="stepper-btn" id="targetPlus">+</button>
+      </div>
+      <label class="modal-label" for="unitInput" style="margin-top:12px;">وحدة القياس</label>
+      <input type="text" class="text-input" id="unitInput" placeholder="مثال: أكواب، صفحات، دقائق">
+    </div>
+    <div class="modal-section">
+      <div class="modal-label">اللون</div>
+      <div class="color-grid" id="colorGrid" role="group" aria-label="لون العادة"></div>
+    </div>
+    <div class="modal-section">
+      <div class="modal-label">التكرار</div>
+      <div class="segmented" id="scheduleSegmented" role="group" aria-label="طريقة التكرار">
+        <button class="segmented-btn active" data-type="daily">يومية</button>
+        <button class="segmented-btn" data-type="weekly">أيام محددة</button>
+        <button class="segmented-btn" data-type="frequency">عدد مرات بالأسبوع</button>
+      </div>
+    </div>
+    <div class="modal-section" id="weeklyOptions" style="display:none">
+      <div class="modal-label">أيام الأسبوع</div>
+      <div class="weekday-grid" id="weekdayGrid" role="group" aria-label="أيام الأسبوع"></div>
+    </div>
+    <div class="modal-section" id="frequencyOptions" style="display:none">
+      <div class="modal-label">عدد المرات في الأسبوع</div>
+      <div class="stepper">
+        <button type="button" class="stepper-btn" id="freqMinus">−</button>
+        <div class="stepper-value" id="freqValue">3</div>
+        <button type="button" class="stepper-btn" id="freqPlus">+</button>
+      </div>
+    </div>
+    <div class="modal-section">
+      <label class="modal-label" for="stackInput">ربط بعادة أخرى — اختياري</label>
+      <input type="text" class="text-input" id="stackInput" placeholder="مثال: بعد صلاة الفجر">
+    </div>
+    <div class="modal-section">
+      <label class="modal-label" for="reminderInput">تذكير يومي — اختياري</label>
+      <input type="time" class="text-input" id="reminderInput" style="background:var(--card-2);">
+    </div>
+    <div class="modal-section" id="deleteSection" style="display:none">
+      <button type="button" class="modal-btn danger" id="editorDelete" style="width:100%; text-align:center; padding:14px; background:var(--card-2); border-radius:var(--radius-sm); font-weight:600;">حذف العادة</button>
+    </div>
+  </div>
+</div>
+
+<!-- Detail Modal -->
+<div class="modal-overlay" id="detailOverlay" role="dialog" aria-modal="true" aria-labelledby="detailName">
+  <div class="modal" role="document">
+    <div class="modal-handle"></div>
+    <div class="modal-header">
+      <button type="button" class="modal-btn muted" id="detailClose">إغلاق</button>
+      <div class="modal-title">تفاصيل العادة</div>
+      <button type="button" class="modal-btn" id="detailEdit">تعديل</button>
+    </div>
+    <div class="detail-hero">
+      <div class="detail-hero-icon" id="detailHeroIcon"></div>
+      <div class="detail-hero-info">
+        <div class="detail-hero-name" id="detailName">—</div>
+        <div class="detail-hero-schedule" id="detailSchedule">—</div>
+      </div>
+    </div>
+    <div class="detail-stats">
+      <div class="stat-box"><div class="stat-value" id="statCurrent" style="color:var(--orange)">0</div><div class="stat-label">السلسلة الحالية</div></div>
+      <div class="stat-box"><div class="stat-value" id="statBest">0</div><div class="stat-label">أطول سلسلة</div></div>
+      <div class="stat-box"><div class="stat-value" id="statStrength" style="color:var(--accent)">0%</div><div class="stat-label">قوة العادة</div></div>
+    </div>
+    <div class="heatmap-section">
+      <div class="section-header"><div class="section-title">آخر 3 أشهر</div></div>
+      <div class="heatmap-wrapper">
+        <div class="heatmap-scroll">
+          <div class="month-labels" id="monthLabels"></div>
+          <div class="heatmap-grid" id="heatmap"></div>
+        </div>
+      </div>
+      <div class="heatmap-legend" id="heatmapLegend">
+        <span>أقل</span>
+        <div class="legend-cell" style="background:var(--card-2)"></div>
+        <div class="legend-cell legend-mid" style="opacity:0.25"></div>
+        <div class="legend-cell legend-mid" style="opacity:0.5"></div>
+        <div class="legend-cell legend-mid" style="opacity:0.75"></div>
+        <div class="legend-cell legend-mid" style="opacity:1"></div>
+        <span>أكثر</span>
+      </div>
+    </div>
+    <div class="recent-days">
+      <div class="section-title" style="margin-bottom:8px;">آخر 7 أيام</div>
+      <div id="recentDaysList"></div>
+    </div>
+    <div class="journal-section">
+      <div class="section-title" style="margin-bottom:8px;">ملاحظة اليوم</div>
+      <label class="sr-only" for="journalInput">ملاحظة اليوم</label>
+      <textarea class="journal-input" id="journalInput" placeholder="كيف كان يومك مع هذه العادة؟"></textarea>
+      <div class="journal-history" id="journalHistory"></div>
+    </div>
+    <div class="modal-section">
+      <button type="button" class="modal-btn" id="shareStreakBtn" style="width:100%; padding:14px; background:var(--card-2); border-radius:var(--radius-sm); font-weight:600; text-align:center;">📤 مشاركة صورة السلسلة</button>
+    </div>
+  </div>
+</div>
+
+<!-- Settings Modal -->
+<div class="modal-overlay" id="settingsOverlay" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+  <div class="modal" role="document">
+    <div class="modal-handle"></div>
+    <div class="modal-header">
+      <button type="button" class="modal-btn muted" id="settingsClose">إغلاق</button>
+      <div class="modal-title">الإعدادات</div>
+      <div style="width:50px"></div>
+    </div>
+    <div class="settings-section-title">المظهر</div>
+    <div class="modal-section" style="padding-top:8px">
+      <div class="theme-options" id="themeOptions">
+        <div class="theme-option selected" data-theme="auto">
+          <div class="theme-swatch" style="background:linear-gradient(135deg, #fff 50%, #000 50%)"></div>
+          <div class="theme-name">تلقائي</div>
+        </div>
+        <div class="theme-option" data-theme="light">
+          <div class="theme-swatch" style="background:#fff"></div>
+          <div class="theme-name">فاتح</div>
+        </div>
+        <div class="theme-option" data-theme="dark">
+          <div class="theme-swatch" style="background:#1C1C1E"></div>
+          <div class="theme-name">داكن</div>
+        </div>
+        <div class="theme-option" data-theme="amoled">
+          <div class="theme-swatch" style="background:#000"></div>
+          <div class="theme-name">AMOLED</div>
+        </div>
+      </div>
+    </div>
+    <div class="settings-section-title">الأصوات والاهتزاز</div>
+    <div class="settings-row" id="soundToggleRow">
+      <div class="settings-row-left">
+        <div class="settings-icon" style="background:rgba(0,122,255,0.12); color:var(--blue);">♪</div>
+        <span class="settings-row-label">أصوات الإكمال</span>
+      </div>
+      <button type="button" class="reminder-toggle on" id="soundToggle" role="switch" aria-checked="true" aria-label="أصوات الإكمال"></button>
+    </div>
+    <div class="settings-row" id="hapticToggleRow">
+      <div class="settings-row-left">
+        <div class="settings-icon" style="background:rgba(175,82,222,0.12); color:var(--purple);">📳</div>
+        <span class="settings-row-label">الاهتزاز</span>
+      </div>
+      <button type="button" class="reminder-toggle on" id="hapticToggle" role="switch" aria-checked="true" aria-label="الاهتزاز"></button>
+    </div>
+    <div class="settings-section-title">البيانات</div>
+    <div class="settings-row" id="exportRow">
+      <div class="settings-row-left"><div class="settings-icon" style="background:rgba(0,122,255,0.12); color:var(--blue);">↗</div><span class="settings-row-label">تصدير JSON</span></div>
+      <span class="settings-row-arrow">›</span>
+    </div>
+    <div class="settings-row" id="exportCsvRow">
+      <div class="settings-row-left"><div class="settings-icon" style="background:rgba(52,199,89,0.12); color:var(--green);">📋</div><span class="settings-row-label">تصدير CSV</span></div>
+      <span class="settings-row-arrow">›</span>
+    </div>
+    <div class="settings-row" id="importRow">
+      <div class="settings-row-left"><div class="settings-icon" style="background:rgba(88,86,214,0.12); color:var(--indigo);">↘</div><span class="settings-row-label">استيراد JSON</span></div>
+      <span class="settings-row-arrow">›</span>
+    </div>
+    <div class="settings-row" id="importLoopRow">
+      <div class="settings-row-left"><div class="settings-icon" style="background:rgba(255,149,0,0.12); color:var(--orange);">L</div><span class="settings-row-label">استيراد من تطبيق Loop</span></div>
+      <span class="settings-row-arrow">›</span>
+    </div>
+    <input type="file" id="importFile" accept=".json,application/json" style="display:none">
+    <input type="file" id="importLoopFile" accept=".json,.csv" style="display:none">
+    <div class="settings-section-title">إحصائيات</div>
+    <div class="settings-row"><div class="settings-row-left"><div class="settings-icon" style="background:rgba(52,199,89,0.12); color:var(--green);">✓</div><span class="settings-row-label">عدد العادات</span></div><span class="settings-row-value" id="statHabitsCount">0</span></div>
+    <div class="settings-row"><div class="settings-row-left"><div class="settings-icon" style="background:rgba(255,149,0,0.12); color:var(--orange);">🔥</div><span class="settings-row-label">إجمالي الإكمالات</span></div><span class="settings-row-value" id="statTotalCompletions">0</span></div>
+    <div class="settings-section-title">حول</div>
+    <div class="settings-row"><div class="settings-row-left"><div class="settings-icon" style="background:rgba(175,82,222,0.12); color:var(--purple);">i</div><span class="settings-row-label">عاداتي برو</span></div><span class="settings-row-value">v3.0</span></div>
+    <div class="settings-row"><div class="settings-row-left"><div class="settings-icon" style="background:rgba(52,199,89,0.12); color:var(--green);">✓</div><span class="settings-row-label">يعمل بدون إنترنت</span></div><span class="settings-row-value">مُفعّل</span></div>
+  </div>
+</div>
+
+<!-- Action Sheet -->
+<div class="action-sheet" id="dayActionSheet">
+  <div class="action-sheet-group">
+    <button type="button" class="action-sheet-btn" id="actionComplete">✓ إكمال</button>
+    <button type="button" class="action-sheet-btn" id="actionSkip">⏭ تخطي اليوم</button>
+    <button type="button" class="action-sheet-btn danger" id="actionClear">مسح الحالة</button>
+  </div>
+  <div class="action-sheet-group">
+    <button type="button" class="action-sheet-btn cancel" id="actionCancel">إلغاء</button>
+  </div>
+</div>
+
+<!-- Sort Menu -->
+<div class="sort-menu" id="sortMenu">
+  <div class="sort-menu-title">ترتيب حسب</div>
+  <div class="sort-option selected" data-sort="streak"><span>السلسلة الحالية</span><svg class="sort-option-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></div>
+  <div class="sort-option" data-sort="strength"><span>قوة العادة</span><svg class="sort-option-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></div>
+  <div class="sort-option" data-sort="name"><span>الاسم</span><svg class="sort-option-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></div>
+  <div class="sort-option" data-sort="created"><span>الأحدث</span><svg class="sort-option-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></div>
+</div>
+
+<div class="toast-container" id="toastContainer"></div>
+<div class="toast" id="toast" role="status" aria-live="polite" aria-atomic="true" style="display:none;">
+  <div class="toast-icon">✓</div>
+  <span id="toastText"></span>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>
