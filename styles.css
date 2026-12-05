@@ -529,6 +529,8 @@ textarea.text-input { resize: none; min-height: 80px; line-height: 1.5; }
 .theme-option[data-theme="dark"] .theme-name { color: #F2F2F7; }
 .theme-option[data-theme="amoled"] { background: #000000; }
 .theme-option[data-theme="amoled"] .theme-name { color: #F2F2F7; }
+.theme-option[data-theme="auto"] .theme-swatch,
+.theme-option[data-theme="light"] .theme-swatch { border-color: rgba(60,60,67,0.3); }
 .theme-option[data-theme="dark"] .theme-swatch,
 .theme-option[data-theme="amoled"] .theme-swatch { border-color: rgba(255,255,255,0.28); }
 @media (min-width: 600px) {
