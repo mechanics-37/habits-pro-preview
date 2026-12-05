@@ -14,7 +14,10 @@ const ASSETS = [
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE).then((cache) => cache.addAll(ASSETS)).then(() => self.skipWaiting())
+    // كل ملف يُخزن مستقلاً: فشل ملف واحد (مثل أيقونة) لا يوقف العمل دون إنترنت
+    caches.open(CACHE)
+      .then((cache) => Promise.allSettled(ASSETS.map((asset) => cache.add(asset))))
+      .then(() => self.skipWaiting())
   );
 });
 
