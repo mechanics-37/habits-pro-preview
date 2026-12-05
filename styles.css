@@ -142,17 +142,17 @@ body { transition: background-color 0.3s ease, color 0.3s ease; }
     --shadow-fab: 0 10px 28px rgba(10, 132, 255, 0.45), 0 4px 10px rgba(0,0,0,0.4);
   }
 }
-[data-theme="amoled"] {
+html[data-theme="amoled"] {
   --bg: #000000 !important; --card: #000000 !important; --card-2: #0a0a0a !important; --card-3: #161616 !important;
   --text: #FFFFFF !important; --text-2: #98989F !important; --text-3: #6E6E73 !important; --text-4: #48484A !important;
   --hairline: rgba(255,255,255,0.08) !important; --header-blur: rgba(0,0,0,0.85) !important;
 }
-[data-theme="light"] {
+html[data-theme="light"] {
   --bg: #F2F2F7 !important; --card: #FFFFFF !important; --card-2: #F9F9FB !important; --card-3: #EFEFF4 !important;
   --text: #1C1C1E !important; --text-2: #8E8E93 !important;
   --hairline: rgba(60, 60, 67, 0.12) !important; --header-blur: rgba(242, 242, 247, 0.72) !important;
 }
-[data-theme="dark"] {
+html[data-theme="dark"] {
   --bg: #000000 !important; --card: #1C1C1E !important; --card-2: #2C2C2E !important; --card-3: #3A3A3C !important;
   --text: #FFFFFF !important; --text-2: #98989F !important;
   --hairline: rgba(84, 84, 88, 0.45) !important; --header-blur: rgba(0, 0, 0, 0.72) !important;
@@ -519,7 +519,18 @@ textarea.text-input { resize: none; min-height: 80px; line-height: 1.5; }
 .theme-option { padding: 14px 10px; border-radius: var(--radius-sm); background: var(--card-2); text-align: center; border: 2px solid transparent; transition: all 0.2s; }
 .theme-option.selected { border-color: var(--accent); }
 .theme-swatch { width: 40px; height: 40px; border-radius: 50%; margin: 0 auto 6px; border: 1px solid var(--hairline); }
-.theme-name { font-size: 14px; font-weight: 600; }
+.theme-name { font-size: 14px; font-weight: 600; color: var(--text); }
+/* Picker cards are static previews of each theme, readable in any active theme */
+.theme-option[data-theme="auto"] { background: #F9F9FB; }
+.theme-option[data-theme="auto"] .theme-name { color: #1C1C1E; }
+.theme-option[data-theme="light"] { background: #FFFFFF; }
+.theme-option[data-theme="light"] .theme-name { color: #1C1C1E; }
+.theme-option[data-theme="dark"] { background: #2C2C2E; }
+.theme-option[data-theme="dark"] .theme-name { color: #F2F2F7; }
+.theme-option[data-theme="amoled"] { background: #000000; }
+.theme-option[data-theme="amoled"] .theme-name { color: #F2F2F7; }
+.theme-option[data-theme="dark"] .theme-swatch,
+.theme-option[data-theme="amoled"] .theme-swatch { border-color: rgba(255,255,255,0.28); }
 @media (min-width: 600px) {
   .greeting-title { font-size: 30px; }
   main { padding: 0 24px; }
