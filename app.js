@@ -18,7 +18,7 @@ window.addEventListener('DOMContentLoaded', function() {
   (function(){ const hd=document.querySelector('.header'); if(!hd) return; const set=()=>document.documentElement.style.setProperty('--header-h', Math.ceil(hd.getBoundingClientRect().height)+8+'px'); set(); if (window.ResizeObserver) new ResizeObserver(set).observe(hd); window.addEventListener('resize', set); })();
   UI.render();
   Notifications.scheduleAll();
-  if ('Notification' in window && Notification.permission === 'default') {
+  if ('Notification' in window && Notification.permission === 'default' && State.habits.some(h => h.reminder)) {
     setTimeout(() => {
       Notification.requestPermission().then(permission => {
         // إصلاح: إعادة جدولة التذكيرات بعد منح الإذن مباشرة
@@ -163,8 +163,13 @@ const Storage = {
       : [];
     return { habits, unlockedAchievements: ach, schemaVersion: SCHEMA_VERSION, fromVersion };
   },
+  dedupeIds(list) {
+    const seen = new Set();
+    list.forEach(h => { if (seen.has(h.id)) h.id = generateId(); seen.add(h.id); });
+    return list;
+  },
   _apply(model) {
-    State.habits = model.habits;
+    State.habits = this.dedupeIds(model.habits);
     State.unlockedAchievements = new Set(model.unlockedAchievements);
   },
   normalizeHabit(h) {
@@ -265,7 +270,8 @@ const Storage = {
         if (trimmed.startsWith('{') || trimmed.startsWith('[')) mapped = this._parseLoopJSON(JSON.parse(trimmed));
         else mapped = this._parseLoopCSV(text);
         if (!mapped.length) throw new Error('لا توجد عادات صالحة');
-        State.habits = State.habits.concat(mapped);
+        try { const prev = localStorage.getItem(STORAGE_KEY); if (prev !== null) localStorage.setItem(BACKUP_KEY, prev); } catch (e) {}
+        State.habits = this.dedupeIds(State.habits.concat(mapped));
         Storage.saveNow(); cb(true, mapped.length);
       } catch (err) { cb(false, 0); }
     };
@@ -1743,6 +1749,20 @@ const Events = {
     this.on('click', '#exportRow', () => { Storage.exportJSON(); UI.toast('تم تصدير JSON ✓', 'success'); });
     this.on('click', '#exportCsvRow', () => { Storage.exportCSV(); UI.toast('تم تصدير CSV ✓', 'success'); });
     this.on('click', '#importRow', () => this.el('importFile').click());
+    this.on('click', '#restoreLocalRow', () => {
+      const bak = localStorage.getItem(BACKUP_KEY);
+      if (!bak) { UI.toast('ما في نسخة احتياطية محلية', 'error'); return; }
+      let n = 0, when = '';
+      try { const p = JSON.parse(bak); n = (p.habits || []).length; } catch (err) { UI.toast('النسخة الاحتياطية تالفة', 'error'); return; }
+      if (!confirm('استرجاع النسخة الاحتياطية المحلية (' + n + ' عادة)؟ بياناتك الحالية ستُحفظ مكانها كنسخة احتياطية.')) return;
+      const cur = localStorage.getItem(STORAGE_KEY);
+      try {
+        localStorage.setItem(STORAGE_KEY, bak);
+        if (cur !== null) localStorage.setItem(BACKUP_KEY, cur);
+        Storage.load(); Notifications.scheduleAll(); UI.render(); UI.closeSettings();
+        UI.toast('تم استرجاع النسخة الاحتياطية ✓', 'success');
+      } catch (err) { UI.toast('تعذّر الاسترجاع', 'error'); }
+    });
     this.on('click', '#importLoopRow', () => this.el('importLoopFile').click());
     this.on('change', '#importFile', (e) => {
       const file = e.target.files[0]; if (!file) return;
@@ -1755,6 +1775,7 @@ const Events = {
     });
     this.on('change', '#importLoopFile', (e) => {
       const file = e.target.files[0]; if (!file) return;
+      if (!confirm('سنضيف عادات الملف إلى عاداتك الحالية (لن نحذف شيئاً). سنحفظ نسخة احتياطية قبل الإضافة. متابعة؟')) { e.target.value = ''; return; }
       Storage.importLoopDB(file, (ok, count) => {
         if (ok) { Notifications.scheduleAll(); UI.toast(`تم استيراد ${count} عادة ✓`, 'success'); UI.render(); UI.closeSettings(); }
         else { UI.toast('تعذّر الاستيراد — تأكد أن الملف JSON أو CSV مُصدَّر من تطبيق Loop', 'error'); }
@@ -1800,7 +1821,7 @@ const Events = {
     this.on('input', '#habitNameInput', (e) => { State.formDraft.name = e.target.value; });
     this.on('input', '#unitInput', (e) => { State.formDraft.unit = e.target.value; });
     this.on('input', '#stackInput', (e) => { State.formDraft.stack = e.target.value; });
-    this.on('change', '#reminderInput', (e) => { State.formDraft.reminder = e.target.value; });
+    this.on('change', '#reminderInput', (e) => { State.formDraft.reminder = e.target.value; if (e.target.value) Notifications.requestPermission().then(ok => { if (ok) Notifications.scheduleAll(); }); });
     this.on('click', '#colorGrid .color-swatch', (e) => { State.formDraft.color = e.target.dataset.color; UI.renderEditor(); });
     this.on('click', '#habitTypeSegmented .segmented-btn', (e) => { State.formDraft.hType = e.target.dataset.htype; UI.renderEditor(); });
     this.on('click', '#scheduleSegmented .segmented-btn', (e) => { State.formDraft.scheduleType = e.target.dataset.type; UI.renderEditor(); });
@@ -2026,6 +2047,9 @@ window.addEventListener('beforeunload', () => Storage.saveNow());
 document.addEventListener('visibilitychange', () => { if (document.hidden) Storage.saveNow(); });
 // يكشف الأجزاء التي تحتاجها وحدة المزامنة (sync.js) فقط
 (function(){ let day = DateUtils.todayStr(); const chk = () => { const n = DateUtils.todayStr(); if (n !== day) { day = n; try { UI.render(); Notifications.scheduleAll(); } catch (e) {} } }; setInterval(chk, 30000); document.addEventListener('visibilitychange', chk); })();
+if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', (ev) => {
+  if (ev.data && ev.data.type === 'sw-updated') UI.toast('تم تحديث التطبيق. أعد فتحه لتفعيل التحديث', 'info');
+});
 window.HabitsApp = { State, Storage, UI, Notifications, Habits, DateUtils, STORAGE_KEY, BACKUP_KEY, SCHEMA_VERSION };
 })();
 
@@ -2051,4 +2075,4 @@ if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('sw.js').catch(() => {});
   });
-       }
+      }
