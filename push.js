@@ -24,7 +24,13 @@ const Push = {
       done: Habits.isDoneOn(h, today) ? today : null
     }));
   },
-  async call(method, path, body) {
+  async call(method, path, body, tries) {
+    for (let i = 0; i < (tries || 1); i++) {
+      try { return await this.once(method, path, body); }
+      catch (e) { if (i === (tries || 1) - 1 || /^http4/.test(String(e.message))) throw e; await new Promise(r => setTimeout(r, 1500 * (i + 1))); }
+    }
+  },
+  async once(method, path, body) {
     const k = this.key();
     const r = await fetch(this.BASE + path, { method, headers: { 'Authorization': 'Bearer ' + k, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
     if (!r.ok) throw new Error('http' + r.status);
@@ -35,7 +41,7 @@ const Push = {
     const reg = await navigator.serviceWorker.ready;
     const sub = await reg.pushManager.getSubscription();
     if (!sub) return;
-    await this.call('PUT', '/push', { subscription: sub.toJSON(), tz: Intl.DateTimeFormat().resolvedOptions().timeZone, reminders: this.reminders() });
+    await this.call('PUT', '/push', { subscription: sub.toJSON(), tz: Intl.DateTimeFormat().resolvedOptions().timeZone, reminders: this.reminders() }, 3);
   },
   later() { clearTimeout(this._t); this._t = setTimeout(() => this.sync().catch(() => {}), 3000); },
   async enable() {
@@ -52,7 +58,14 @@ const Push = {
       if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: this.b64(pk.key || pk.publicKey) });
       step = 'save'; localStorage.setItem(this.FLAG, '1');
       Notifications.cancelAll();
-      await this.sync();
+      try { await this.sync(); }
+      catch (e) {
+        this.render();
+        UI.toast('تم الاشتراك لكن تعذّر الحفظ على الخادم (' + (e && e.message || '') + ')، سنعيد المحاولة تلقائياً', 'error');
+        const retry = () => this.sync().then(() => { this.render(); UI.toast('تم حفظ التذكيرات على الخادم ✓', 'success'); }).catch(() => setTimeout(retry, 20000));
+        setTimeout(retry, 8000);
+        return;
+      }
       this.render();
       UI.toast('تم تفعيل التذكيرات ✓ تعمل حتى والتطبيق مغلق', 'success');
     } catch (e) { localStorage.removeItem(this.FLAG); UI.toast('تعذّر التفعيل [' + step + ']: ' + (e && e.message || ''), 'error'); }
@@ -73,7 +86,7 @@ const Push = {
     try { await this.sync(); await this.call('POST', '/push/test', {}); UI.toast('أُرسل تنبيه تجريبي، انتظر ثواني', 'success'); }
     catch (e) { UI.toast('فشل الإرسال التجريبي', 'error'); }
   },
-  BUILD: 'v11',
+  BUILD: 'v12',
   VAPID_PUB: 'BKQ-d2b4ohncPAULPUy4r-VBYpNE-qiOSYMpyqVB4P1Vf5O7hrR3fi_6DRt7lpCSDdtRNPYW9gTJheL6DBXQR_I',
   render() {
     const el = document.getElementById('pushState'); if (!el) return;
