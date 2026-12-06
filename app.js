@@ -207,7 +207,7 @@ const Storage = {
   },
   exportJSON() {
     this.saveNow();
-    const data = JSON.stringify({ habits: State.habits, exportedAt: new Date().toISOString(), version: SCHEMA_VERSION }, null, 2);
+    const data = JSON.stringify({ habits: State.habits, unlockedAchievements: Array.from(State.unlockedAchievements), exportedAt: new Date().toISOString(), version: SCHEMA_VERSION }, null, 2);
     const blob = new Blob([data], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -225,7 +225,9 @@ const Storage = {
         const journal = (h.journals && h.journals[date]) || '';
         const journalEsc = '"' + journal.replace(/"/g, '""') + '"';
         const nameEsc = '"' + h.name.replace(/"/g, '""') + '"';
-        csv += `${h.id},${nameEsc},${h.color},${date},${status},1,${journalEsc}\n`;
+        const isNum = typeof status === 'number';
+        const st = isNum ? (status >= h.target ? 'completed' : 'partial') : status;
+        csv += `${h.id},${nameEsc},${h.color},${date},${st},${isNum ? status : 1},${journalEsc}\n`;
       });
     });
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
@@ -244,6 +246,7 @@ const Storage = {
         // نسخة احتياطية تلقائية من البيانات الحالية قبل الاستبدال
         try { const prev = localStorage.getItem(STORAGE_KEY); if (prev !== null) localStorage.setItem(BACKUP_KEY, prev); } catch(e) {}
         State.habits = parsed.habits.map(h => Storage.normalizeHabit(h));
+        if (Array.isArray(parsed.unlockedAchievements)) State.unlockedAchievements = new Set(parsed.unlockedAchievements);
         Storage.saveNow(); cb(true);
       } catch (err) { cb(false); }
     };
@@ -1968,4 +1971,4 @@ if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('sw.js').catch(() => {});
   });
-       }
+                   }
