@@ -569,3 +569,6 @@ button { font: inherit; color: inherit; }
 
 .day-cell.slipped { background: rgba(255,59,48,0.14); }
 .day-cell.slipped .day-cell-label, .day-cell.slipped .day-cell-num { color: #FF3B30; }
+
+.recent-day-status.slipped { color: var(--red); }
+.heatmap-cell.slipped { background: var(--red); opacity: 0.55; }
