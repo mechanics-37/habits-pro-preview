@@ -295,6 +295,11 @@
     </div>
     <input type="file" id="importFile" accept=".json,application/json" style="display:none">
     <input type="file" id="importLoopFile" accept=".json,.csv" style="display:none">
+    <div class="settings-section-title">التذكيرات الخلفية (Push)</div>
+    <div class="settings-row"><div class="settings-row-left"><div class="settings-icon" style="background:rgba(255,149,0,0.12); color:var(--orange);">🔔</div><span class="settings-row-label">الحالة</span></div><span class="settings-row-value" id="pushState">—</span></div>
+    <div class="settings-row" id="pushEnableRow"><div class="settings-row-left"><div class="settings-icon" style="background:rgba(0,122,255,0.12); color:var(--green);">✓</div><span class="settings-row-label">تفعيل التذكيرات</span></div><span class="settings-row-arrow">›</span></div>
+    <div class="settings-row" id="pushTestRow"><div class="settings-row-left"><div class="settings-icon" style="background:rgba(0,122,255,0.12); color:var(--blue);">▶</div><span class="settings-row-label">إرسال تنبيه تجريبي</span></div><span class="settings-row-arrow">›</span></div>
+    <div class="settings-row" id="pushDisableRow"><div class="settings-row-left"><div class="settings-icon" style="background:rgba(0,122,255,0.12); color:var(--orange);">✕</div><span class="settings-row-label">إيقاف التذكيرات الخلفية</span></div><span class="settings-row-arrow">›</span></div>
     <div class="settings-section-title">المزامنة والنسخ السحابي</div>
     <div class="settings-row"><div class="settings-row-left"><div class="settings-icon" style="background:rgba(0,122,255,0.12); color:var(--blue);">🔑</div><span class="settings-row-label">مفتاح المزامنة</span></div></div>
     <div class="settings-row"><span class="settings-row-value" id="syncKeyShown" dir="ltr" style="word-break:break-all;font-size:12px;user-select:all;">—</span></div>
@@ -347,5 +352,6 @@
 <script src="app.js"></script>
 <script src="qr.js"></script>
 <script src="sync.js"></script>
+<script src="push.js"></script>
 </body>
 </html>
