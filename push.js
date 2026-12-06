@@ -88,12 +88,13 @@ const Push = {
     try { await this.sync(); await this.call('POST', '/push/test', {}); UI.toast('أُرسل تنبيه تجريبي، انتظر ثواني', 'success'); }
     catch (e) { UI.toast('فشل الإرسال التجريبي', 'error'); }
   },
-  BUILD: 'v13',
+  BUILD: self.APP_BUILD || '',
   VAPID_PUB: 'BKQ-d2b4ohncPAULPUy4r-VBYpNE-qiOSYMpyqVB4P1Vf5O7hrR3fi_6DRt7lpCSDdtRNPYW9gTJheL6DBXQR_I',
   render() {
     const el = document.getElementById('pushState'); if (!el) return;
     const st = this.active() ? 'مفعّلة' : (this.isIOS() && !this.standalone() ? 'تحتاج الشاشة الرئيسية' : 'غير مفعّلة');
     el.textContent = st + ' · ' + this.BUILD;
+    const ab = document.getElementById('aboutBuild'); if (ab) ab.textContent = this.BUILD;
   },
   init() {
     const $ = (id) => document.getElementById(id);
