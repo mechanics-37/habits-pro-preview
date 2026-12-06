@@ -295,6 +295,15 @@
     </div>
     <input type="file" id="importFile" accept=".json,application/json" style="display:none">
     <input type="file" id="importLoopFile" accept=".json,.csv" style="display:none">
+    <div class="settings-section-title">المزامنة والنسخ السحابي</div>
+    <div class="settings-row"><div class="settings-row-left"><div class="settings-icon" style="background:rgba(0,122,255,0.12); color:var(--blue);">🔑</div><span class="settings-row-label">مفتاح المزامنة</span></div></div>
+    <div class="settings-row"><span class="settings-row-value" id="syncKeyShown" dir="ltr" style="word-break:break-all;font-size:12px;user-select:all;">—</span></div>
+    <div class="settings-row" id="syncGenRow"><div class="settings-row-left"><div class="settings-icon" style="background:rgba(52,199,89,0.12); color:var(--green);">＋</div><span class="settings-row-label">إنشاء مفتاح جديد</span></div><span class="settings-row-arrow">›</span></div>
+    <div class="settings-row" id="syncEnterRow"><div class="settings-row-left"><div class="settings-icon" style="background:rgba(88,86,214,0.12); color:var(--indigo);">⌨</div><span class="settings-row-label">إدخال مفتاح من جهاز آخر</span></div><span class="settings-row-arrow">›</span></div>
+    <div class="settings-row" id="syncCopyRow"><div class="settings-row-left"><div class="settings-icon" style="background:rgba(255,149,0,0.12); color:var(--orange);">⧉</div><span class="settings-row-label">نسخ المفتاح</span></div><span class="settings-row-arrow">›</span></div>
+    <div class="settings-row" id="syncBackupRow"><div class="settings-row-left"><div class="settings-icon" style="background:rgba(0,122,255,0.12); color:var(--blue);">↑</div><span class="settings-row-label">نسخ للسحابة الآن</span></div><span class="settings-row-arrow">›</span></div>
+    <div class="settings-row" id="syncRestoreRow"><div class="settings-row-left"><div class="settings-icon" style="background:rgba(175,82,222,0.12); color:var(--purple);">↓</div><span class="settings-row-label">استعادة من السحابة</span></div><span class="settings-row-arrow">›</span></div>
+    <div class="settings-row"><div class="settings-row-left"><div class="settings-icon" style="background:rgba(52,199,89,0.12); color:var(--green);">✓</div><span class="settings-row-label">آخر نسخ</span></div><span class="settings-row-value" id="syncLast">—</span></div>
     <div class="settings-section-title">إحصائيات</div>
     <div class="settings-row"><div class="settings-row-left"><div class="settings-icon" style="background:rgba(52,199,89,0.12); color:var(--green);">✓</div><span class="settings-row-label">عدد العادات</span></div><span class="settings-row-value" id="statHabitsCount">0</span></div>
     <div class="settings-row"><div class="settings-row-left"><div class="settings-icon" style="background:rgba(255,149,0,0.12); color:var(--orange);">🔥</div><span class="settings-row-label">إجمالي الإكمالات</span></div><span class="settings-row-value" id="statTotalCompletions">0</span></div>
@@ -332,5 +341,6 @@
 </div>
 
 <script src="app.js"></script>
+<script src="sync.js"></script>
 </body>
 </html>
