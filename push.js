@@ -39,16 +39,17 @@ const Push = {
     return r.json();
   },
   async sync() {
-    if (!this.active() || !this.key()) return;
+    if (!(this.active() || this._enabling) || !this.key()) return;
     const reg = await navigator.serviceWorker.ready;
     let sub = await reg.pushManager.getSubscription();
     if (!sub && 'Notification' in window && Notification.permission === 'granted') {
       // الاشتراك انتهى أو اتلغى: نعيد الاشتراك تلقائياً
-      try { sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: this.b64(this.VAPID_PUB) }); } catch (e) {}
+      try { sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: this.b64(this.VAPID_PUB) }); } catch (e) { if (!this._subWarned) { this._subWarned = true; UI.toast('تعذّرت إعادة اشتراك التذكيرات الخلفية. افتح الإعدادات وفعّلها من جديد', 'error'); } }
     }
     if (!sub) return;
     await this.call('PUT', '/push', { subscription: sub.toJSON(), tz: Intl.DateTimeFormat().resolvedOptions().timeZone, reminders: this.reminders() }, 3);
     this.ok = true;
+    if (this._enabling) { localStorage.setItem(this.FLAG, '1'); this._enabling = false; }
   },
   later() { clearTimeout(this._t); this._t = setTimeout(() => this.sync().catch(() => {}), 3000); },
   async enable() {
@@ -63,14 +64,14 @@ const Push = {
       step = 'vapid'; const pk = { key: this.VAPID_PUB };
       step = 'subscribe'; let sub = await reg.pushManager.getSubscription();
       if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: this.b64(pk.key || pk.publicKey) });
-      step = 'save'; localStorage.setItem(this.FLAG, '1');
+      step = 'save'; this._enabling = true;
       try { await this.sync(); Notifications.cancelAll(); }
       catch (e) {
         this.render();
         UI.toast('تم الاشتراك لكن تعذّر الحفظ على الخادم (' + (e && e.message || '') + ')، سنعيد المحاولة تلقائياً', 'error');
         let n = 0;
         const retry = () => this.sync().then(() => { Notifications.cancelAll(); this.render(); UI.toast('تم حفظ التذكيرات على الخادم ✓', 'success'); }).catch(() => {
-          if (++n >= 6) { localStorage.removeItem(this.FLAG); this.render(); Notifications.scheduleAll(); UI.toast('ما قدرنا نحفظ التذكيرات على الخادم. رجعنا للتذكير المحلي، جرّب التفعيل مرة ثانية لاحقاً', 'error'); return; }
+          if (++n >= 6) { this._enabling = false; localStorage.removeItem(this.FLAG); this.render(); Notifications.scheduleAll(); UI.toast('ما قدرنا نحفظ التذكيرات على الخادم. رجعنا للتذكير المحلي، جرّب التفعيل مرة ثانية لاحقاً', 'error'); return; }
           setTimeout(retry, 20000);
         });
         setTimeout(retry, 8000);
@@ -78,7 +79,7 @@ const Push = {
       }
       this.render();
       UI.toast('تم تفعيل التذكيرات ✓ تعمل حتى والتطبيق مغلق', 'success');
-    } catch (e) { localStorage.removeItem(this.FLAG); UI.toast('تعذّر التفعيل [' + step + ']: ' + (e && e.message || ''), 'error'); }
+    } catch (e) { this._enabling = false; localStorage.removeItem(this.FLAG); UI.toast('تعذّر التفعيل [' + step + ']: ' + (e && e.message || ''), 'error'); }
   },
   async disable() {
     try {
