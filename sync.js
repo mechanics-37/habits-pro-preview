@@ -41,6 +41,11 @@ const Sync = {
         if (silent) { if (!this._warned) { this._warned = true; UI.toast('في نسخة أحدث على السحابة من جهاز آخر. اضغط «استعادة من السحابة» أولاً', 'error'); } return; }
         if (!confirm('في نسخة أحدث على السحابة من جهاز آخر. الكتابة فوقها ستضيّعها. كتابة فوقها؟')) return;
       }
+      // حماية: ما نرفع حالة محلية فارغة فوق نسخة سحابية فيها عادات
+      if (State.habits.length === 0 && cur && cur.exists && cur.data && Array.isArray(cur.data.habits) && cur.data.habits.length > 0) {
+        if (silent) { if (!this._warnedEmpty) { this._warnedEmpty = true; UI.toast('بياناتك المحلية فاضية والسحابة فيها عادات. اضغط «استعادة من السحابة»', 'error'); } return; }
+        if (!confirm('بياناتك المحلية فاضية والسحابة فيها عادات. الكتابة فوقها ستمسحها. كتابة فوقها؟')) return;
+      }
       const j = await this.call('PUT', this.payload());
       this.set(Object.assign(s, { synced: true, last: j.updatedAt }));
       this.render();
