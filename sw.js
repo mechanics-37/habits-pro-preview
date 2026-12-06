@@ -1,5 +1,5 @@
 /* عاداتي برو — عامل الخدمة للعمل دون إنترنت */
-const CACHE = 'habits-pro-v7';
+const CACHE = 'habits-pro-v8';
 const ASSETS = [
   './',
   'index.html',
@@ -7,6 +7,7 @@ const ASSETS = [
   'app.js',
   'qr.js',
   'sync.js',
+  'push.js',
   'manifest.webmanifest',
   'icon.svg',
   'icon-180.png',
@@ -64,4 +65,24 @@ self.addEventListener('fetch', (event) => {
       return cached || network;
     })
   );
+});
+
+// تذكيرات Web Push: نعرض إشعاراً دائماً (iOS يشترط ذلك)
+self.addEventListener('push', (event) => {
+  let d = {};
+  try { d = event.data ? event.data.json() : {}; } catch (e) {}
+  event.waitUntil(self.registration.showNotification(d.title || 'عاداتي برو 🔔', {
+    body: d.body || 'حان وقت عادتك',
+    tag: d.tag || 'habit',
+    icon: 'icon-192.png',
+    badge: 'icon-192.png',
+    data: { url: d.url || './' }
+  }));
+});
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  event.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
+    for (const c of list) { if ('focus' in c) return c.focus(); }
+    return self.clients.openWindow((event.notification.data && event.notification.data.url) || './');
+  }));
 });
