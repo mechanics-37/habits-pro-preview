@@ -4,7 +4,7 @@ const CACHE = 'habits-pro-' + self.APP_BUILD;
 const ASSETS = [
   './',
   'index.html',
-  'app.css',
+  'styles.css',
   'app.js',
   'qr.js',
   'sync.js',
