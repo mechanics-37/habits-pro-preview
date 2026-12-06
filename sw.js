@@ -88,3 +88,8 @@ self.addEventListener('notificationclick', (event) => {
     return self.clients.openWindow((event.notification.data && event.notification.data.url) || './');
   }));
 });
+
+// لو المتصفح جدّد/ألغى اشتراك الـ push: نبلّغ الصفحة لتعيد الاشتراك وتحفظه
+self.addEventListener('pushsubscriptionchange', (event) => {
+  event.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => list.forEach((c) => { try { c.postMessage({ type: 'push-resubscribe' }); } catch (e) {} })));
+});
