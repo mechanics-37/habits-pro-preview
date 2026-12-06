@@ -1,4 +1,5 @@
 /* عاداتي برو — تذكيرات Web Push حقيقية (تعمل والتطبيق مغلق) */
+(() => {
 const { State, Storage, UI, Notifications, Habits, DateUtils } = window.HabitsApp;
 const Push = {
   BASE: 'https://habits-pro-sync.mohamedawadnv.workers.dev',
@@ -97,3 +98,4 @@ const Push = {
 };
 window.HabitsPush = Push;
 document.addEventListener('DOMContentLoaded', () => setTimeout(() => Push.init(), 50));
+})();
