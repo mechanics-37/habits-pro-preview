@@ -41,9 +41,14 @@ const Push = {
   async sync() {
     if (!this.active() || !this.key()) return;
     const reg = await navigator.serviceWorker.ready;
-    const sub = await reg.pushManager.getSubscription();
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub && 'Notification' in window && Notification.permission === 'granted') {
+      // الاشتراك انتهى أو اتلغى: نعيد الاشتراك تلقائياً
+      try { sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: this.b64(this.VAPID_PUB) }); } catch (e) {}
+    }
     if (!sub) return;
     await this.call('PUT', '/push', { subscription: sub.toJSON(), tz: Intl.DateTimeFormat().resolvedOptions().timeZone, reminders: this.reminders() }, 3);
+    this.ok = true;
   },
   later() { clearTimeout(this._t); this._t = setTimeout(() => this.sync().catch(() => {}), 3000); },
   async enable() {
@@ -59,12 +64,15 @@ const Push = {
       step = 'subscribe'; let sub = await reg.pushManager.getSubscription();
       if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: this.b64(pk.key || pk.publicKey) });
       step = 'save'; localStorage.setItem(this.FLAG, '1');
-      Notifications.cancelAll();
-      try { await this.sync(); }
+      try { await this.sync(); Notifications.cancelAll(); }
       catch (e) {
         this.render();
         UI.toast('تم الاشتراك لكن تعذّر الحفظ على الخادم (' + (e && e.message || '') + ')، سنعيد المحاولة تلقائياً', 'error');
-        const retry = () => this.sync().then(() => { this.render(); UI.toast('تم حفظ التذكيرات على الخادم ✓', 'success'); }).catch(() => setTimeout(retry, 20000));
+        let n = 0;
+        const retry = () => this.sync().then(() => { Notifications.cancelAll(); this.render(); UI.toast('تم حفظ التذكيرات على الخادم ✓', 'success'); }).catch(() => {
+          if (++n >= 6) { localStorage.removeItem(this.FLAG); this.render(); Notifications.scheduleAll(); UI.toast('ما قدرنا نحفظ التذكيرات على الخادم. رجعنا للتذكير المحلي، جرّب التفعيل مرة ثانية لاحقاً', 'error'); return; }
+          setTimeout(retry, 20000);
+        });
         setTimeout(retry, 8000);
         return;
       }
@@ -105,14 +113,11 @@ const Push = {
     const orig = Storage.saveNow.bind(Storage);
     Storage.saveNow = () => { orig(); this.later(); };
     this.render();
+    const oSched = Notifications.scheduleAll.bind(Notifications);
+    // التذكير المحلي يتوقف فقط بعد ما يتأكد حفظ التذكيرات على الخادم
+    Notifications.scheduleAll = () => { if (Push.active() && Push.ok) Notifications.cancelAll(); else oSched(); };
     if (this.active()) {
-      Notifications.cancelAll();
-      this.sync().catch(() => {});
-      const oSched = Notifications.scheduleAll.bind(Notifications);
-      Notifications.scheduleAll = () => { if (Push.active()) Notifications.cancelAll(); else oSched(); };
-    } else {
-      const oSched = Notifications.scheduleAll.bind(Notifications);
-      Notifications.scheduleAll = () => { if (Push.active()) Notifications.cancelAll(); else oSched(); };
+      this.sync().then(() => { Notifications.cancelAll(); this.render(); }).catch(() => {});
     }
   }
 };
