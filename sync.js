@@ -143,4 +143,5 @@ const Sync = {
     }, 600);
   }
 };
+window.HabitsSync = Sync;
 document.addEventListener('DOMContentLoaded', () => setTimeout(() => Sync.init(), 0));
