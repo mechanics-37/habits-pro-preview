@@ -1769,7 +1769,7 @@ const Events = {
       try {
         localStorage.setItem(STORAGE_KEY, bak);
         if (cur !== null) localStorage.setItem(BACKUP_KEY, cur);
-        Storage.load(); Notifications.scheduleAll(); UI.render(); UI.closeSettings();
+        Storage._locked = false; Storage.load(); Notifications.scheduleAll(); UI.render(); UI.closeSettings();
         UI.toast('تم استرجاع النسخة الاحتياطية ✓', 'success');
       } catch (err) { UI.toast('تعذّر الاسترجاع', 'error'); }
     });
@@ -2092,4 +2092,4 @@ if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('sw.js').catch(() => {});
   });
-         }
+}
