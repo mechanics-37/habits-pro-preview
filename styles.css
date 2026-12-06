@@ -45,7 +45,7 @@
 .achievement-badge svg { width: 32px; height: 32px; stroke: #fff; stroke-width: 2; fill: none; }
 /* Toast Notifications Enhanced */
 .toast-container {
-  position: fixed; bottom: calc(var(--safe-bottom) + 100px); left: 50%;
+  position: fixed; bottom: calc(var(--safe-bottom) + 156px); left: 50%;
   transform: translateX(-50%); z-index: 10000; display: flex; flex-direction: column;
   gap: 8px; max-width: 340px; width: 90%;
 }
@@ -143,16 +143,19 @@ body { transition: background-color 0.3s ease, color 0.3s ease; }
   }
 }
 html[data-theme="amoled"] {
+  --bg-elevated: #000000 !important; --hairline-strong: rgba(255,255,255,0.14) !important;
   --bg: #000000 !important; --card: #000000 !important; --card-2: #0a0a0a !important; --card-3: #161616 !important;
   --text: #FFFFFF !important; --text-2: #98989F !important; --text-3: #6E6E73 !important; --text-4: #48484A !important;
   --hairline: rgba(255,255,255,0.08) !important; --header-blur: rgba(0,0,0,0.85) !important;
 }
 html[data-theme="light"] {
+  --bg-elevated: #FFFFFF !important; --text-3: #8E8E93 !important; --text-4: #C7C7CC !important; --hairline-strong: rgba(60,60,67,0.2) !important; --header-blur: rgba(242,242,247,0.72) !important;
   --bg: #F2F2F7 !important; --card: #FFFFFF !important; --card-2: #F9F9FB !important; --card-3: #EFEFF4 !important;
   --text: #1C1C1E !important; --text-2: #8E8E93 !important;
   --hairline: rgba(60, 60, 67, 0.12) !important; --header-blur: rgba(242, 242, 247, 0.72) !important;
 }
 html[data-theme="dark"] {
+  --bg-elevated: #1C1C1E !important; --text-3: #636366 !important; --text-4: #2C2C2E !important; --hairline-strong: rgba(84,84,88,0.7) !important;
   --bg: #000000 !important; --card: #1C1C1E !important; --card-2: #2C2C2E !important; --card-3: #3A3A3C !important;
   --text: #FFFFFF !important; --text-2: #98989F !important;
   --hairline: rgba(84, 84, 88, 0.45) !important; --header-blur: rgba(0, 0, 0, 0.72) !important;
@@ -166,7 +169,7 @@ html, body {
   text-rendering: optimizeLegibility; visibility: visible !important;
 }
 body {
-  padding-top: calc(var(--safe-top) + 130px);
+  padding-top: var(--header-h, calc(var(--safe-top) + 190px));
   padding-bottom: calc(var(--safe-bottom) + 120px);
   min-height: 100vh; opacity: 1 !important;
 }
@@ -223,7 +226,7 @@ input, select, textarea { font-family: inherit; font-size: inherit; color: inher
 .nav-item.active { color: var(--accent); }
 .nav-item svg { width: 24px; height: 24px; stroke: currentColor; stroke-width: 2; fill: none; stroke-linecap: round; stroke-linejoin: round; }
 /* Filters */
-.filters { display: flex; gap: 8px; padding: 0 16px 12px; overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; max-width: 720px; margin: 0 auto; }
+.filters { display: flex; gap: 8px; padding: 10px 0 0; overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; max-width: 720px; margin: 0 auto; }
 .filters::-webkit-scrollbar { display: none; }
 .filter-chip {
   flex-shrink: 0; padding: 7px 14px; border-radius: 16px; background: var(--card-2);
@@ -300,7 +303,7 @@ main { max-width: 720px; margin: 0 auto; padding: 0 16px; }
 .day-cell.completed.quant { background: var(--habit-color, var(--accent)); }
 .day-cell.completed.quant .quant-mark { display: block; }
 .check-icon, .quant-mark { display: none; position: absolute; }
-.check-icon { width: 14px; height: 14px; stroke: #fff; stroke-width: 3; fill: none; stroke-linecap: round; stroke-linejoin: round; animation: checkPop 0.35s var(--spring); }
+.check-icon { top: 3px; right: 3px; width: 11px; height: 11px; stroke: #fff; stroke-width: 3; fill: none; stroke-linecap: round; stroke-linejoin: round; animation: checkPop 0.35s var(--spring); }
 .quant-mark { top: 2px; left: 2px; background: rgba(255,255,255,0.95); color: var(--habit-color, var(--accent)); font-size: 14px; font-weight: 800; padding: 1px 4px; border-radius: 4px; line-height: 1.2; }
 @keyframes checkPop { 0% { transform: scale(0) rotate(-45deg); opacity: 0; } 60% { transform: scale(1.2) rotate(0); } 100% { transform: scale(1) rotate(0); opacity: 1; } }
 .day-cell.skipped { background: var(--card-2); background-image: repeating-linear-gradient(45deg, var(--text-3) 0, var(--text-3) 1.5px, transparent 1.5px, transparent 5px); }
