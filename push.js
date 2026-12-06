@@ -30,9 +30,11 @@ const Push = {
       catch (e) { if (i === (tries || 1) - 1 || /^http4/.test(String(e.message))) throw e; await new Promise(r => setTimeout(r, 1500 * (i + 1))); }
     }
   },
+  // POST بدون ترويسات مخصّصة (بلا preflight)، والمفتاح في الرابط: أكثر توافقاً مع الشبكات المقيّدة
   async once(method, path, body) {
     const k = this.key();
-    const r = await fetch(this.BASE + path, { method, headers: { 'Authorization': 'Bearer ' + k, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+    if (path === '/push' && method === 'PUT') { path = '/push/save'; method = 'POST'; }
+    const r = await fetch(this.BASE + path + '?k=' + encodeURIComponent(k), { method, headers: { 'Content-Type': 'text/plain' }, body: body ? JSON.stringify(body) : undefined });
     if (!r.ok) throw new Error('http' + r.status);
     return r.json();
   },
@@ -86,7 +88,7 @@ const Push = {
     try { await this.sync(); await this.call('POST', '/push/test', {}); UI.toast('أُرسل تنبيه تجريبي، انتظر ثواني', 'success'); }
     catch (e) { UI.toast('فشل الإرسال التجريبي', 'error'); }
   },
-  BUILD: 'v12',
+  BUILD: 'v13',
   VAPID_PUB: 'BKQ-d2b4ohncPAULPUy4r-VBYpNE-qiOSYMpyqVB4P1Vf5O7hrR3fi_6DRt7lpCSDdtRNPYW9gTJheL6DBXQR_I',
   render() {
     const el = document.getElementById('pushState'); if (!el) return;
