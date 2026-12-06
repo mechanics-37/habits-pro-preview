@@ -15,6 +15,7 @@ window.addEventListener('DOMContentLoaded', function() {
   Settings.apply();
   Storage.load();
   Events.init();
+  (function(){ const hd=document.querySelector('.header'); if(!hd) return; const set=()=>document.documentElement.style.setProperty('--header-h', Math.ceil(hd.getBoundingClientRect().height)+8+'px'); set(); if (window.ResizeObserver) new ResizeObserver(set).observe(hd); window.addEventListener('resize', set); })();
   UI.render();
   Notifications.scheduleAll();
   if ('Notification' in window && Notification.permission === 'default') {
@@ -2038,4 +2039,4 @@ if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('sw.js').catch(() => {});
   });
-                                    }
+   }
