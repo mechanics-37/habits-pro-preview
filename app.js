@@ -595,15 +595,39 @@ const Habits = {
     if (s.type === 'weekly') return s.days.includes(date.getDay());
     if (s.type === 'frequency') {
       if (date > new Date() && !DateUtils.isToday(date)) return false;
-      let count = 0;
-      for (let i = 1; i <= 6; i++) {
-        const d = DateUtils.addDays(date, -i);
-        const status = this.getCompletion(habit, DateUtils.format(d));
-        if (this.isDoneOn(habit, DateUtils.format(d))) count++;
-      }
-      return count < s.frequency;
+      // الأسبوع من السبت إلى الجمعة. بعد بلوغ الهدف تختفي العادة لبقية الأسبوع
+      return this._weekDoneBefore(habit, date) < s.frequency;
     }
     return true;
+  },
+  _weekStart(date) { return DateUtils.addDays(DateUtils.startOfDay(date), -((date.getDay() + 1) % 7)); },
+  _weekDoneBefore(habit, date) {
+    const ws = this._weekStart(date);
+    const d0 = DateUtils.startOfDay(date);
+    let n = 0;
+    for (let d = new Date(ws); d < d0; d = DateUtils.addDays(d, 1)) {
+      if (this.isDoneOn(habit, DateUtils.format(d))) n++;
+    }
+    return n;
+  },
+  _computeWeeklyStreak(habit) {
+    const f = habit.schedule.frequency;
+    const today = DateUtils.startOfDay(new Date());
+    const first = this._weekStart(new Date(habit.createdAt));
+    const thisWeek = this._weekStart(today);
+    let best = 0, running = 0, safety = 0;
+    for (let w = new Date(first); w <= thisWeek && safety < 800; w = DateUtils.addDays(w, 7), safety++) {
+      let n = 0;
+      for (let i = 0; i < 7; i++) {
+        const d = DateUtils.addDays(w, i);
+        if (d > today) break;
+        if (this.isDoneOn(habit, DateUtils.format(d))) n++;
+      }
+      const isThis = w.getTime() === thisWeek.getTime();
+      if (n >= f) { running++; if (running > best) best = running; }
+      else if (!isThis) running = 0;
+    }
+    return { current: running, best };
   },
   scheduleLabel(habit) {
     const s = habit.schedule;
@@ -625,6 +649,7 @@ const Habits = {
     return this._getCached(habit, 'streak', () => this._computeStreak(habit));
   },
   _computeStreak(habit) {
+    if (habit.schedule.type === 'frequency') return this._computeWeeklyStreak(habit);
     const today = DateUtils.startOfDay(new Date());
     const createdDate = DateUtils.startOfDay(new Date(habit.createdAt));
     const startDate = createdDate > today ? today : createdDate;
@@ -2013,4 +2038,4 @@ if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('sw.js').catch(() => {});
   });
-       }
+                                    }
