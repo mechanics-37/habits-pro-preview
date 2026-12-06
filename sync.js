@@ -1,5 +1,10 @@
 /* عاداتي برو — مزامنة ونسخ احتياطي سحابي (Cloudflare Worker + D1) */
 const { State, Storage, UI, Notifications, STORAGE_KEY, BACKUP_KEY, SCHEMA_VERSION } = window.HabitsApp;
+const _incomingKey = (() => {
+  const m = location.hash.match(/^#sync=([A-Za-z0-9_\-]{24,200})$/);
+  if (m) { try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {} return m[1]; }
+  return null;
+})();
 const Sync = {
   URL: 'https://habits-pro-sync.mohamedawadnv.workers.dev/sync',
   KEY_STORE: 'loopHabitTracker.sync',
@@ -35,11 +40,11 @@ const Sync = {
       if (!silent) UI.toast('تم النسخ للسحابة ✓', 'success');
     } catch (e) { if (!silent) UI.toast('تعذّر النسخ — تأكد من الإنترنت', 'error'); }
   },
-  async restore() {
+  async restore(skipConfirm) {
     try {
       const j = await this.call('GET');
       if (!j.exists) { UI.toast('ما في نسخة بهذا المفتاح', 'error'); return; }
-      if (!confirm('الاستعادة ستستبدل بياناتك الحالية. سنحفظ نسخة احتياطية منها أولاً. متابعة؟')) return;
+      if (!skipConfirm && !confirm('الاستعادة ستستبدل بياناتك الحالية. سنحفظ نسخة احتياطية منها أولاً. متابعة؟')) return;
       try { const prev = localStorage.getItem(STORAGE_KEY); if (prev !== null) localStorage.setItem(BACKUP_KEY, prev); } catch (e) {}
       const d = j.data;
       State.habits = d.habits.map(h => Storage.normalizeHabit(h));
@@ -49,6 +54,22 @@ const Sync = {
       Notifications.scheduleAll(); UI.render(); this.render();
       UI.toast('تمت الاستعادة ✓', 'success');
     } catch (e) { UI.toast('تعذّرت الاستعادة — تأكد من المفتاح والإنترنت', 'error'); }
+  },
+  link() {
+    const s = this.get();
+    return s.key ? location.origin + location.pathname + '#sync=' + s.key : '';
+  },
+  keyFrom(text) {
+    const m = String(text || '').match(/#sync=([A-Za-z0-9_\-]{24,200})/) || String(text || '').trim().match(/^([A-Za-z0-9_\-]{24,200})$/);
+    return m ? m[1] : null;
+  },
+  async adopt(key, auto) {
+    const cur = this.get();
+    if (cur.key && cur.key !== key && !confirm('يوجد مفتاح مختلف على هذا الجهاز. استبداله بالمفتاح الجديد؟')) return;
+    this.set({ key });
+    this.render();
+    if (State.habits.length === 0) { await this.restore(true); }
+    else UI.toast('تم حفظ المفتاح. اضغط «استعادة من السحابة» لجلب بياناتك', 'success');
   },
   render() {
     const s = this.get();
@@ -90,7 +111,32 @@ const Sync = {
       const s = this.get();
       if (s.key && s.synced) { clearTimeout(this._timer); this._timer = setTimeout(() => this.backup(true), 5000); }
     };
+    $('syncShareRow').addEventListener('click', async () => {
+      const u = this.link(); if (!u) { UI.toast('أنشئ مفتاحاً أولاً', 'error'); return; }
+      try {
+        if (navigator.share) { await navigator.share({ title: 'عاداتي برو', text: 'افتح الرابط على جهازك الآخر', url: u }); return; }
+      } catch (e) { if (e && e.name === 'AbortError') return; }
+      try { await navigator.clipboard.writeText(u); UI.toast('تم نسخ رابط الإعداد ✓ — افتحه على الجهاز الآخر', 'success'); }
+      catch (e) { prompt('انسخ الرابط:', u); }
+    });
+    $('syncQrRow').addEventListener('click', () => {
+      const box = $('syncQrBox');
+      if (box.style.display === 'block') { box.style.display = 'none'; box.innerHTML = ''; return; }
+      const u = this.link(); if (!u) { UI.toast('أنشئ مفتاحاً أولاً', 'error'); return; }
+      const q = qrcode(0, 'M'); q.addData(u); q.make();
+      box.innerHTML = '<div style="background:#fff;padding:12px;border-radius:12px;display:inline-block;line-height:0">' + q.createSvgTag({ cellSize: 5, margin: 0, scalable: true }) + '</div><div style="margin-top:8px;font-size:12px;color:var(--text-2)">امسحه بكاميرا الجهاز الآخر</div>';
+      box.querySelector('svg').style.cssText = 'width:200px;height:200px';
+      box.style.display = 'block';
+    });
+    $('syncPasteRow').addEventListener('click', async () => {
+      let txt = '';
+      try { txt = await navigator.clipboard.readText(); } catch (e) { txt = prompt('الصق الرابط أو المفتاح هنا') || ''; }
+      const k = this.keyFrom(txt);
+      if (!k) { UI.toast('ما لقيت مفتاح في النص الملصوق', 'error'); return; }
+      this.adopt(k);
+    });
     this.render();
+    if (_incomingKey) setTimeout(() => { if (confirm('ربط هذا الجهاز بمفتاح المزامنة من الرابط؟')) this.adopt(_incomingKey); }, 600);
   }
 };
 document.addEventListener('DOMContentLoaded', () => setTimeout(() => Sync.init(), 0));
