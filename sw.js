@@ -1,10 +1,11 @@
 /* عاداتي برو — عامل الخدمة للعمل دون إنترنت */
-const CACHE = 'habits-pro-v6';
+const CACHE = 'habits-pro-v7';
 const ASSETS = [
   './',
   'index.html',
   'styles.css',
   'app.js',
+  'qr.js',
   'sync.js',
   'manifest.webmanifest',
   'icon.svg',
