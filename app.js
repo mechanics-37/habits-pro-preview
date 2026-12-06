@@ -525,6 +525,17 @@ const Habits = {
     this._invalidateCache();
     Storage.save();
   },
+  // خطوة العادة الكمية: 1، وللأهداف الكبيرة عُشر الهدف
+  quantStep(habit) { return habit.target > 20 ? Math.max(1, Math.round(habit.target / 10)) : 1; },
+  tapQuant(habit, dateStr) {
+    const cur = this.getCompletion(habit, dateStr);
+    const v = typeof cur === 'number' ? cur : 0;
+    if (v >= habit.target) { UI.toast('اكتمل الهدف. اضغط مطوّلاً للتعديل أو الإلغاء', 'success'); return false; }
+    const next = Math.min(habit.target, v + this.quantStep(habit));
+    this.setQuantValue(habit, dateStr, next);
+    if (next >= habit.target) setTimeout(() => { Feedback.celebrate(); Feedback.haptic(50); }, 100);
+    return true;
+  },
   toggle(habit, dateStr) {
     if (habit.hType === 'quant') {
       const current = this.getCompletion(habit, dateStr);
@@ -1831,6 +1842,7 @@ const Events = {
         const habit = Habits.getById(habitId); if (!habit) return;
         const date = DateUtils.parse(dateStr);
         if (date > new Date() && !DateUtils.isToday(date)) { UI.toast('لا يمكن تفعيل يوم مستقبلي', 'error'); return; }
+        if (habit.hType === 'quant') { if (Habits.tapQuant(habit, dateStr)) { Feedback.haptic(10); } UI.render(); return; }
         Habits.toggle(habit, dateStr);
         const wasCompleted = Habits.isCompletedToday(habit) && DateUtils.isToday(date);
         if (wasCompleted) { Feedback.haptic(15); Feedback.playSound('complete'); }
@@ -2001,4 +2013,4 @@ if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('sw.js').catch(() => {});
   });
-            }
+       }
