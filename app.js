@@ -1936,7 +1936,7 @@ const Events = {
 window.addEventListener('beforeunload', () => Storage.saveNow());
 document.addEventListener('visibilitychange', () => { if (document.hidden) Storage.saveNow(); });
 // يكشف الأجزاء التي تحتاجها وحدة المزامنة (sync.js) فقط
-window.HabitsApp = { State, Storage, UI, Notifications, STORAGE_KEY, BACKUP_KEY, SCHEMA_VERSION };
+window.HabitsApp = { State, Storage, UI, Notifications, Habits, DateUtils, STORAGE_KEY, BACKUP_KEY, SCHEMA_VERSION };
 })();
 
 // حالات الضغط والاختيار للقراءة بالتقنيات المساعدة: تُحدَّث بعد كل نقرة
