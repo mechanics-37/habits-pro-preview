@@ -572,3 +572,4 @@ button { font: inherit; color: inherit; }
 
 .recent-day-status.slipped { color: var(--red); }
 .heatmap-cell.slipped { background: var(--red); opacity: 0.55; }
+.day-cell.quant-partial .quant-mark { display: block; background: var(--habit-color, var(--accent)); color: #fff; }
