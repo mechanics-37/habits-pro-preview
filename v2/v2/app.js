@@ -1047,7 +1047,7 @@ const UI = {
       <header class="top"><div><div class="date">${DateUtils.formatArabic(today)}</div><h1>${DateUtils.greeting()}</h1></div></header>
       <section class="card countdown">${cd}</section>
       <section class="block">
-        <div class="block-head"><h2>العادات</h2><span class="pill">${doneN} / ${habits.length}</span></div>
+        <div class="block-head"><h2>العادات</h2><span class="head-r"><span class="pill">${doneN} / ${habits.length}</span><button class="link" data-act="new-habit">+ عادة</button></span></div>
         <div class="card list">${habitHTML}</div>
       </section>
       <section class="block">
