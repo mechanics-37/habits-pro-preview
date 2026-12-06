@@ -73,9 +73,11 @@ const Push = {
     try { await this.sync(); await this.call('POST', '/push/test', {}); UI.toast('أُرسل تنبيه تجريبي، انتظر ثواني', 'success'); }
     catch (e) { UI.toast('فشل الإرسال التجريبي', 'error'); }
   },
+  BUILD: 'v10',
   render() {
     const el = document.getElementById('pushState'); if (!el) return;
-    el.textContent = this.active() ? 'مفعّلة' : (this.isIOS() && !this.standalone() ? 'تحتاج الشاشة الرئيسية' : 'غير مفعّلة');
+    const st = this.active() ? 'مفعّلة' : (this.isIOS() && !this.standalone() ? 'تحتاج الشاشة الرئيسية' : 'غير مفعّلة');
+    el.textContent = st + ' · ' + this.BUILD;
   },
   init() {
     const $ = (id) => document.getElementById(id);
