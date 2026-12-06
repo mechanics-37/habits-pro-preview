@@ -93,7 +93,7 @@ const Push = {
   render() {
     const el = document.getElementById('pushState'); if (!el) return;
     const st = this.active() ? 'مفعّلة' : (this.isIOS() && !this.standalone() ? 'تحتاج الشاشة الرئيسية' : 'غير مفعّلة');
-    el.textContent = st + ' · ' + this.BUILD;
+    el.textContent = st;
     const ab = document.getElementById('aboutBuild'); if (ab) ab.textContent = this.BUILD;
   },
   init() {
