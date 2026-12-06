@@ -1,5 +1,5 @@
 /* عاداتي برو — مزامنة ونسخ احتياطي سحابي (Cloudflare Worker + D1) */
-const { State, Storage, UI, Notifications, Plan, STORAGE_KEY, BACKUP_KEY, SCHEMA_VERSION } = window.HabitsApp;
+const { State, Storage, UI, Notifications, STORAGE_KEY, BACKUP_KEY, SCHEMA_VERSION } = window.HabitsApp;
 const _incomingKey = (() => {
   const m = location.hash.match(/^#sync=([A-Za-z0-9_\-]{24,200})$/);
   if (m) { try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {} return m[1]; }
@@ -27,7 +27,7 @@ const Sync = {
     return r.json();
   },
   payload() {
-    return JSON.stringify({ habits: State.habits, unlockedAchievements: Array.from(State.unlockedAchievements), version: SCHEMA_VERSION, savedAt: Date.now(), plan: Plan.data });
+    return JSON.stringify({ habits: State.habits, unlockedAchievements: Array.from(State.unlockedAchievements), version: SCHEMA_VERSION, savedAt: Date.now() });
   },
   async backup(silent) {
     const s = this.get();
@@ -52,10 +52,6 @@ const Sync = {
       if (!silent) UI.toast('تم النسخ للسحابة ✓', 'success');
     } catch (e) { if (!silent) UI.toast('تعذّر النسخ — تأكد من الإنترنت', 'error'); }
   },
-  touch() {
-    const s = this.get();
-    if (s.key && s.synced) { clearTimeout(this._timer); this._timer = setTimeout(() => this.backup(true), 5000); }
-  },
   async restore(skipConfirm) {
     try {
       const j = await this.call('GET');
@@ -65,7 +61,6 @@ const Sync = {
       const d = j.data;
       State.habits = d.habits.map(h => Storage.normalizeHabit(h));
       if (Array.isArray(d.unlockedAchievements)) State.unlockedAchievements = new Set(d.unlockedAchievements);
-      if (d.plan) Plan.replace(d.plan);
       Storage.saveNow();
       this.set(Object.assign(this.get(), { synced: true, last: j.updatedAt }));
       Notifications.scheduleAll(); UI.render(); this.render();
