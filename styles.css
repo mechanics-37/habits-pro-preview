@@ -171,7 +171,7 @@ html, body {
 body {
   padding-top: var(--header-h, calc(var(--safe-top) + 190px));
   padding-bottom: calc(var(--safe-bottom) + 120px);
-  min-height: 100vh; opacity: 1 !important;
+  min-height: 0; opacity: 1 !important;
 }
 button { font-family: inherit; font-size: inherit; color: inherit; background: none; border: none; cursor: pointer; touch-action: manipulation; -webkit-appearance: none; appearance: none; }
 input, select, textarea { font-family: inherit; font-size: inherit; color: inherit; -webkit-appearance: none; appearance: none; }
