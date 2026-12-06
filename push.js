@@ -1,0 +1,99 @@
+/* عاداتي برو — تذكيرات Web Push حقيقية (تعمل والتطبيق مغلق) */
+const { State, Storage, UI, Notifications, Habits, DateUtils } = window.HabitsApp;
+const Push = {
+  BASE: 'https://habits-pro-sync.mohamedawadnv.workers.dev',
+  FLAG: 'loopHabitTracker.push',
+  _t: null,
+  supported() { return 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window; },
+  standalone() { return window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true; },
+  isIOS() { return /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1); },
+  active() { return localStorage.getItem(this.FLAG) === '1'; },
+  b64(s) { const p = '='.repeat((4 - s.length % 4) % 4); const r = atob((s + p).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(r, c => c.charCodeAt(0)); },
+  key() { try { return (JSON.parse(localStorage.getItem('loopHabitTracker.sync')) || {}).key; } catch (e) { return null; } },
+  ensureKey() {
+    let k = this.key();
+    if (!k) { const S = window.HabitsSync; k = S.newKey(); S.set(Object.assign(S.get(), { key: k })); S.render(); }
+    return k;
+  },
+  reminders() {
+    const today = DateUtils.todayStr();
+    return State.habits.filter(h => h.reminder).map(h => ({
+      id: String(h.id), name: h.name, time: h.reminder,
+      days: h.schedule && h.schedule.type === 'weekly' ? h.schedule.days : null,
+      done: Habits.isDoneOn(h, today) ? today : null
+    }));
+  },
+  async call(method, path, body) {
+    const k = this.key();
+    const r = await fetch(this.BASE + path, { method, headers: { 'Authorization': 'Bearer ' + k, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+    if (!r.ok) throw new Error('http' + r.status);
+    return r.json();
+  },
+  async sync() {
+    if (!this.active() || !this.key()) return;
+    const reg = await navigator.serviceWorker.ready;
+    const sub = await reg.pushManager.getSubscription();
+    if (!sub) return;
+    await this.call('PUT', '/push', { subscription: sub.toJSON(), tz: Intl.DateTimeFormat().resolvedOptions().timeZone, reminders: this.reminders() });
+  },
+  later() { clearTimeout(this._t); this._t = setTimeout(() => this.sync().catch(() => {}), 3000); },
+  async enable() {
+    if (!this.supported()) { UI.toast('هذا المتصفح لا يدعم التذكيرات الخلفية', 'error'); return; }
+    if (this.isIOS() && !this.standalone()) { UI.toast('على الآيفون: افتح التطبيق من أيقونته في الشاشة الرئيسية (مشاركة ← إضافة إلى الشاشة الرئيسية) ثم فعّل التذكيرات', 'error'); return; }
+    const perm = await Notification.requestPermission();
+    if (perm !== 'granted') { UI.toast('لم يتم السماح بالإشعارات', 'error'); return; }
+    try {
+      this.ensureKey();
+      const reg = await navigator.serviceWorker.ready;
+      const pk = await (await fetch(this.BASE + '/vapid-public')).json();
+      let sub = await reg.pushManager.getSubscription();
+      if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: this.b64(pk.key || pk.publicKey) });
+      localStorage.setItem(this.FLAG, '1');
+      Notifications.cancelAll();
+      await this.sync();
+      this.render();
+      UI.toast('تم تفعيل التذكيرات ✓ تعمل حتى والتطبيق مغلق', 'success');
+    } catch (e) { UI.toast('تعذّر التفعيل: ' + (e && e.message || ''), 'error'); }
+  },
+  async disable() {
+    try {
+      const reg = await navigator.serviceWorker.ready;
+      const sub = await reg.pushManager.getSubscription();
+      if (sub) { try { await this.call('DELETE', '/push', { endpoint: sub.endpoint }); } catch (e) {} await sub.unsubscribe(); }
+    } catch (e) {}
+    localStorage.removeItem(this.FLAG);
+    Notifications.scheduleAll();
+    this.render();
+    UI.toast('تم إيقاف التذكيرات الخلفية', 'success');
+  },
+  async test() {
+    if (!this.active()) { UI.toast('فعّل التذكيرات أولاً', 'error'); return; }
+    try { await this.sync(); await this.call('POST', '/push/test', {}); UI.toast('أُرسل تنبيه تجريبي، انتظر ثواني', 'success'); }
+    catch (e) { UI.toast('فشل الإرسال التجريبي', 'error'); }
+  },
+  render() {
+    const el = document.getElementById('pushState'); if (!el) return;
+    el.textContent = this.active() ? 'مفعّلة' : (this.isIOS() && !this.standalone() ? 'تحتاج الشاشة الرئيسية' : 'غير مفعّلة');
+  },
+  init() {
+    const $ = (id) => document.getElementById(id);
+    if (!$('pushEnableRow')) return;
+    $('pushEnableRow').addEventListener('click', () => this.enable());
+    $('pushTestRow').addEventListener('click', () => this.test());
+    $('pushDisableRow').addEventListener('click', () => this.disable());
+    const orig = Storage.saveNow.bind(Storage);
+    Storage.saveNow = () => { orig(); this.later(); };
+    this.render();
+    if (this.active()) {
+      Notifications.cancelAll();
+      this.sync().catch(() => {});
+      const oSched = Notifications.scheduleAll.bind(Notifications);
+      Notifications.scheduleAll = () => { if (Push.active()) Notifications.cancelAll(); else oSched(); };
+    } else {
+      const oSched = Notifications.scheduleAll.bind(Notifications);
+      Notifications.scheduleAll = () => { if (Push.active()) Notifications.cancelAll(); else oSched(); };
+    }
+  }
+};
+window.HabitsPush = Push;
+document.addEventListener('DOMContentLoaded', () => setTimeout(() => Push.init(), 50));
