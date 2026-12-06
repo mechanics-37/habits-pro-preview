@@ -535,6 +535,12 @@ const Habits = {
       }
       return;
     }
+    if (habit.hType === 'negative') {
+      const wasDone = this.isDoneOn(habit, dateStr);
+      this.setCompletion(habit, dateStr, wasDone ? 'slipped' : 'completed');
+      if (!wasDone) setTimeout(() => { Feedback.celebrate(); Feedback.haptic(50); }, 100);
+      return;
+    }
     const current = this.getCompletion(habit, dateStr);
     this.setCompletion(habit, dateStr, current === 'completed' ? null : 'completed');
     if (current !== 'completed') {
@@ -555,6 +561,16 @@ const Habits = {
   isDoneOn(habit, dateStr) {
     const s = this.getCompletion(habit, dateStr);
     if (s === 'skipped') return this._skipIsFree(habit, dateStr);
+    if (habit.hType === 'negative') {
+      // عادة سلبية: اليوم الماضي بلا تسجيل = صمدت. «زلّة» تفشّله. اليوم الحالي معلّق حتى تضغط
+      if (s === 'slipped') return false;
+      if (s === 'completed') return true;
+      if (s === null || s === undefined) {
+        const d = DateUtils.parse(dateStr);
+        return d < DateUtils.startOfDay(new Date()) && d >= DateUtils.startOfDay(new Date(habit.createdAt));
+      }
+      return false;
+    }
     if (habit.hType === 'quant') return typeof s === 'number' && s >= habit.target;
     return s === 'completed';
   },
@@ -1287,11 +1303,16 @@ const UI = {
         quantMark = `<span class="quant-mark">${status}</span>`;
       }
     } else {
-      if (status === 'completed') classes += ' completed';
+      if (habit.hType === 'negative') {
+        if (status === 'skipped') classes += ' skipped';
+        else if (status === 'slipped') classes += ' slipped';
+        else if (Habits.isDoneOn(habit, dateStr)) classes += ' completed';
+      }
+      else if (status === 'completed') classes += ' completed';
       else if (status === 'skipped') classes += ' skipped';
     }
     // إصلاح: يوم له سجل (مكتمل/متخطٍ) لا يُعلَّم "غير مجدول" مهما قال منطق النافذة
-    if (!scheduled && status === null) classes += ' not-scheduled';
+    if (!scheduled && status === null && !classes.includes(' completed')) classes += ' not-scheduled';
     if (isToday) classes += ' today';
     if (isFuture) classes += ' future';
     return `<div class="${classes}" data-action="toggle-day" data-habit-id="${habit.id}" data-date="${dateStr}">
@@ -1980,4 +2001,4 @@ if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('sw.js').catch(() => {});
   });
-       }
+            }
