@@ -557,9 +557,14 @@ const Habits = {
       return;
     }
     if (habit.hType === 'negative') {
-      const wasDone = this.isDoneOn(habit, dateStr);
-      this.setCompletion(habit, dateStr, wasDone ? 'slipped' : 'completed');
-      if (!wasDone) setTimeout(() => { Feedback.celebrate(); Feedback.haptic(50); }, 100);
+      // الضغط الثاني يلغي دائماً. اليوم: معلّق ← صمدت ← يلغي. يوم ماضٍ بلا تسجيل (صمدت ضمناً) ← زلّة ← يلغي
+      const cur = this.getCompletion(habit, dateStr);
+      let next;
+      if (cur === 'completed' || cur === 'slipped' || cur === 'skipped') next = null;
+      else if (DateUtils.isToday(DateUtils.parse(dateStr))) next = 'completed';
+      else next = 'slipped';
+      this.setCompletion(habit, dateStr, next);
+      if (next === 'completed') setTimeout(() => { Feedback.celebrate(); Feedback.haptic(50); }, 100);
       return;
     }
     const current = this.getCompletion(habit, dateStr);
@@ -1687,9 +1692,11 @@ const UI = {
         <div class="recent-day-actions">
           <button class="action-pill ${completeActive}" data-action="set-status" data-habit-id="${habit.id}" data-date="${dateStr}" data-status="completed">✓</button>
           <button class="action-pill ${skipActive}" data-action="set-status" data-habit-id="${habit.id}" data-date="${dateStr}" data-status="skipped">⏭</button>
+          ${habit.hType === 'negative' ? `<button class="action-pill ${status === 'slipped' ? 'active slip' : ''}" data-action="set-status" data-habit-id="${habit.id}" data-date="${dateStr}" data-status="slipped">✗</button>` : ''}
         </div>
       </div>`;
     }
+    if (habit.hType === 'negative') html = '<div class="neg-note">عادة سلبية: ✓ = صمدت، ✗ = زلّة. الأيام الماضية بدون تسجيل تُحسب صمدت. الضغط مرة ثانية على اليوم يلغي التسجيل.</div>' + html;
     this.el('recentDaysList').innerHTML = html;
   },
   renderJournal(habit) {
@@ -1737,6 +1744,7 @@ const UI = {
     const doneQ = h.hType === 'quant' && typeof status === 'number' && status >= h.target;
     this.el('actionComplete').textContent = (status === 'completed' || doneQ) ? '✓ مكتمل (إلغاء)' : '✓ إكمال';
     this.el('actionSkip').textContent = status === 'skipped' ? '⏭ يوم راحة (إلغاء)' : '⏭ تخطي اليوم (مجاني يومين كل 7 أيام)';
+    const sl = this.el('actionSlip'); if (sl) { sl.style.display = h.hType === 'negative' ? '' : 'none'; sl.textContent = status === 'slipped' ? '✗ زلّة (إلغاء)' : '✗ سجّل زلّة'; }
     this.el('dayActionSheet').classList.add('active');
   },
   hideActionSheet() { this.el('dayActionSheet').classList.remove('active'); State.pendingDayAction = null; },
@@ -1865,6 +1873,7 @@ const Events = {
     });
     this.on('click', '#actionComplete', () => this.handleAction('completed'));
     this.on('click', '#actionSkip', () => this.handleAction('skipped'));
+    this.on('click', '#actionSlip', () => this.handleAction('slipped'));
     this.on('click', '#actionClear', () => this.handleAction(null));
     this.on('click', '#actionCancel', () => UI.hideActionSheet());
     this.on('click', '.filter-chip', (e) => {
@@ -2092,4 +2101,4 @@ if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('sw.js').catch(() => {});
   });
-}
+                }
