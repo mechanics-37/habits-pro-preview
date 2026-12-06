@@ -543,9 +543,18 @@ const Habits = {
   },
   // إصلاح: دالة موحّدة لـ"مكتمل؟" — التخطي يُحتسب مكتملًا في كل المكانات،
   // والكمية تُقاس رقميًا. كانت هناك 6 نسخ متضاربة من هذا الشرط.
+  // يوم الراحة مجاني فقط إن كان قبله أقل من يومي راحة في آخر 6 أيام، وإلا يُحتسب ناقصاً
+  _skipIsFree(habit, dateStr) {
+    const d = DateUtils.parse(dateStr);
+    let n = 0;
+    for (let i = 1; i <= 6; i++) {
+      if (this.getCompletion(habit, DateUtils.format(DateUtils.addDays(d, -i))) === 'skipped') n++;
+    }
+    return n < 2;
+  },
   isDoneOn(habit, dateStr) {
     const s = this.getCompletion(habit, dateStr);
-    if (s === 'skipped') return true;
+    if (s === 'skipped') return this._skipIsFree(habit, dateStr);
     if (habit.hType === 'quant') return typeof s === 'number' && s >= habit.target;
     return s === 'completed';
   },
@@ -563,7 +572,7 @@ const Habits = {
       for (let i = 1; i <= 6; i++) {
         const d = DateUtils.addDays(date, -i);
         const status = this.getCompletion(habit, DateUtils.format(d));
-        if (status === 'completed' || status === 'skipped') count++;
+        if (this.isDoneOn(habit, DateUtils.format(d))) count++;
       }
       return count < s.frequency;
     }
@@ -634,9 +643,9 @@ const Habits = {
         let score = 0;
         if (habit.hType === 'quant') {
           if (typeof status === 'number') score = Math.min(1, status / habit.target);
-          else if (status === 'skipped') score = 1;
+          else if (status === 'skipped') score = this._skipIsFree(habit, dateStr) ? 1 : 0;
         } else {
-          score = (status === 'completed' || status === 'skipped') ? 1 : 0;
+          score = this.isDoneOn(habit, dateStr) ? 1 : 0;
         }
         weightedSum += weight * score;
         totalWeight += weight;
@@ -1971,4 +1980,4 @@ if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('sw.js').catch(() => {});
   });
-                   }
+       }
