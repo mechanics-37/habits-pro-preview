@@ -34,6 +34,12 @@ const Sync = {
     if (!s.key) return;
     if (State.habits.length === 0 && !s.synced) { if (!silent) UI.toast('ما في عادات للنسخ', 'error'); return; }
     try {
+      // حماية: لو جهاز آخر كتب نسخة أحدث على السحابة، ما نكتب فوقها بدون سؤال
+      const cur = await this.call('GET');
+      if (cur && cur.exists && s.last && cur.updatedAt > s.last) {
+        if (silent) { if (!this._warned) { this._warned = true; UI.toast('في نسخة أحدث على السحابة من جهاز آخر. اضغط «استعادة من السحابة» أولاً', 'error'); } return; }
+        if (!confirm('في نسخة أحدث على السحابة من جهاز آخر. الكتابة فوقها ستضيّعها. كتابة فوقها؟')) return;
+      }
       const j = await this.call('PUT', this.payload());
       this.set(Object.assign(s, { synced: true, last: j.updatedAt }));
       this.render();
@@ -111,6 +117,10 @@ const Sync = {
       const s = this.get();
       if (s.key && s.synced) { clearTimeout(this._timer); this._timer = setTimeout(() => this.backup(true), 5000); }
     };
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden && this._timer) { clearTimeout(this._timer); this._timer = null; this.backup(true); }
+    });
+    window.addEventListener('online', () => { const s = this.get(); if (s.key && s.synced) this.backup(true); });
     $('syncShareRow').addEventListener('click', async () => {
       const u = this.link(); if (!u) { UI.toast('أنشئ مفتاحاً أولاً', 'error'); return; }
       try {
