@@ -1859,6 +1859,7 @@ const Events = {
     this.on('click', '#actionCancel', () => UI.hideActionSheet());
     this.on('click', '.filter-chip', (e) => {
       State.activeFilter = e.target.closest('.filter-chip').dataset.filter;
+      window.scrollTo(0, 0);
       UI.render();
     });
     this.on('click', '#sortBtn', () => UI.showSortMenu());
@@ -2075,4 +2076,4 @@ if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('sw.js').catch(() => {});
   });
-      }
+}
