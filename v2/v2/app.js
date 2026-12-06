@@ -1,5 +1,12 @@
 (function() {
 'use strict';
+/* ============================================================
+00 - الثوابت والحالة العامة والإعدادات وأدوات التاريخ
+- مفاتيح التخزين ثابتة ولا تتغير أبداً (بياناتك تُقرأ من نفس المفاتيح)
+- State: الحالة الحية في الذاكرة (العادات + الإنجازات المفتوحة + حالة الواجهة)
+- Settings: إعدادات المظهر والصوت والاهتزاز
+- DateUtils: تواريخ بصيغة YYYY-MM-DD بالتوقيت المحلي
+============================================================ */
 const STORAGE_KEY = 'loopHabitTracker.v3';
 const SETTINGS_KEY = 'loopHabitTracker.settings';
 const COLORS = [
@@ -73,6 +80,12 @@ const BACKUP_KEY = 'loopHabitTracker.v3.backup';
 // معرّفات الإنجازات القديمة التي تغيّرت (المسافة في المعرّف كانت خطأ)
 const ACHIEVEMENT_ID_FIX = { 'journal keeper': 'journal_keeper' };
 
+/* ============================================================
+01 - التخزين: التحميل مع الترحيل الآمن، الحفظ، التصدير والاستيراد
+- القفل Storage._locked: لو البيانات تالفة أو من إصدار أحدث، لا نكتب فوقها أبداً
+- تُحفظ نسخة من التالف في ".corrupt" قبل أي كتابة
+- شكل البيانات في loopHabitTracker.v3: { schemaVersion, habits[], unlockedAchievements[] }
+============================================================ */
 const Storage = {
   _saveTimer: null,
   _locked: false, // true عند وجود بيانات من إصدار أحدث: لا نكتب فوقها
@@ -166,7 +179,7 @@ const Storage = {
   },
   exportJSON() {
     this.saveNow();
-    const data = JSON.stringify({ habits: State.habits, unlockedAchievements: Array.from(State.unlockedAchievements), plan: (typeof Plan !== 'undefined' && Plan.data) ? Plan.data : undefined, exportedAt: new Date().toISOString(), version: SCHEMA_VERSION }, null, 2);
+    const data = JSON.stringify({ habits: State.habits, unlockedAchievements: Array.from(State.unlockedAchievements), exportedAt: new Date().toISOString(), version: SCHEMA_VERSION }, null, 2);
     const blob = new Blob([data], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -206,7 +219,6 @@ const Storage = {
         try { const prev = localStorage.getItem(STORAGE_KEY); if (prev !== null) localStorage.setItem(BACKUP_KEY, prev); } catch(e) {}
         State.habits = parsed.habits.map(h => Storage.normalizeHabit(h));
         if (Array.isArray(parsed.unlockedAchievements)) State.unlockedAchievements = new Set(parsed.unlockedAchievements);
-        if (parsed.plan && typeof Plan !== 'undefined') Plan.replace(parsed.plan);
         Storage.saveNow(); cb(true);
       } catch (err) { cb(false); }
     };
@@ -312,6 +324,9 @@ const Storage = {
   }
 };
 
+/* ============================================================
+02 - دوال مساعدة (معرّف، تهريب HTML، لون آمن) والتغذية الراجعة (اهتزاز، صوت، احتفال)
+============================================================ */
 function generateId() { return 'h_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8); }
 function escapeHtml(str) { const div = document.createElement('div'); div.textContent = str; return div.innerHTML; }
 // حماية: اللون يُدخل في سمة style، فنسمح فقط بصيغ ألوان آمنة (مثل var(--blue) أو #hex)
@@ -399,6 +414,14 @@ const Feedback = {
   }
 };
 
+/* ============================================================
+03 - منطق العادات (المصدر الوحيد للحقيقة)
+- isDoneOn: هل اليوم "مكتمل" (يراعي النوع: عادية/كمية/سلبية، وأيام الراحة)
+- العادة السلبية: العدّ يبدأ من أول تسجيل فعلي (✓ أو ✗)، وبعده اليوم الماضي بلا تسجيل = صمدت
+- أيام الراحة: يومان مجانيان لكل 7 أيام متحركة
+- الأسابيع من السبت إلى الجمعة للعادات "X مرات أسبوعياً"
+- السلسلة والقوة تُحسبان هنا فقط ثم تُخزَّنان مؤقتاً في _cache
+============================================================ */
 const Habits = {
   _cache: new WeakMap(),
   _cacheInvalid: true,
@@ -808,6 +831,9 @@ const Habits = {
   }
 };
 
+/* ============================================================
+04 - التذكيرات المحلية (تعمل والتطبيق مفتوح). التذكيرات الخلفية الحقيقية في push.js
+============================================================ */
 const Notifications = {
   _timers: [],
   async requestPermission() {
@@ -864,505 +890,1272 @@ const Notifications = {
   }
 };
 
-/* ============ الدراسة والمهام: مفتاح تخزين مستقل لا يمس مفتاح العادات ============ */
-const PLAN_KEY = 'loopHabitTracker.plan';
-const EXAM_DATE = '2027-01-23';
+/* ============================================================
+05 - التحليلات، الحديقة، الإنجازات، مشاركة الصورة
+============================================================ */
+const ACHIEVEMENTS = [
+  { id: 'first_habit', icon: '🌱', title: 'البداية', desc: 'أضف عادتك الأولى', check: (s) => s.habits.length >= 1 },
+  { id: 'five_habits', icon: '📚', title: 'مكتبة', desc: '5 عادات نشطة', check: (s) => s.habits.length >= 5 },
+  { id: 'streak_7', icon: '🔥', title: 'أسبوع كامل', desc: 'سلسلة 7 أيام', check: (s, ctx) => ctx.maxStreak >= 7 },
+  { id: 'streak_30', icon: '🏆', title: 'بطل', desc: 'سلسلة 30 يوم', check: (s, ctx) => ctx.maxStreak >= 30 },
+  { id: 'streak_100', icon: '💎', title: 'أسطورة', desc: 'سلسلة 100 يوم', check: (s, ctx) => ctx.maxStreak >= 100 },
+  { id: 'streak_365', icon: '⭐', title: 'سنة كاملة', desc: 'سلسلة 365 يوم', check: (s, ctx) => ctx.maxStreak >= 365 },
+  { id: 'total_100', icon: '💯', title: 'مئة', desc: '100 إكمال', check: (s, ctx) => ctx.totalCompletions >= 100 },
+  { id: 'total_500', icon: '🎖️', title: 'محترف', desc: '500 إكمال', check: (s, ctx) => ctx.totalCompletions >= 500 },
+  { id: 'total_1000', icon: '👑', title: 'الملك', desc: '1000 إكمال', check: (s, ctx) => ctx.totalCompletions >= 1000 },
+  { id: 'perfect_day', icon: '✨', title: 'يوم مثالي', desc: 'أكمل كل عادات اليوم', check: (s, ctx) => ctx.perfectDays >= 1 },
+  { id: 'perfect_week', icon: '🌟', title: 'أسبوع ذهبي', desc: '7 أيام مثالية', check: (s, ctx) => ctx.perfectDays >= 7 },
+  { id: 'strong_habit', icon: '💪', title: 'قوي', desc: 'عادة بقوة 90%+', check: (s, ctx) => ctx.maxStrength >= 90 },
+  { id: 'skip_master', icon: '⏭️', title: 'متوازن', desc: 'استخدم تخطي اليوم 5 مرات', check: (s, ctx) => ctx.totalSkips >= 5 },
+  { id: 'journal_keeper', icon: '📝', title: 'كاتب', desc: '10 ملاحظات', check: (s, ctx) => ctx.totalJournals >= 10 },
+  { id: 'early_bird', icon: '🌅', title: 'مبكر النشاط', desc: 'أكمل قبل 9 صباحاً', check: (s, ctx) => ctx.earlyCompletes >= 1 },
+  { id: 'night_owl', icon: '🦉', title: 'سهار', desc: 'أكمل بعد 10 مساءً', check: (s, ctx) => ctx.lateCompletes >= 1 },
+  { id: 'variety', icon: '🎨', title: 'منوّع', desc: '3 ألوان مختلفة', check: (s) => new Set(s.habits.map(h => h.color)).size >= 3 },
+  { id: 'consistent', icon: '📅', title: 'منتظم', desc: '10 أيام متتالية بأي عادة', check: (s, ctx) => ctx.maxStreak >= 10 }
+];
 
-const Plan = {
-  data: null,
-  _timer: null,
-  _seed() {
-    const n = (t) => ({ t, done: null });
-    const seq = (count, label) => Array.from({ length: count }, (_, i) => n(label + ' ' + (i + 1)));
-    // أسماء المواد بترتيبها، والمحاضرات فقط حيث عدّها معروف من ملفاتك. الباقي تضيفه من تبويب الدراسة
+const Analytics = {
+  weeklyInsights() {
+    const today = new Date();
+    const days = [];
+    let thisWeekDone = 0, thisWeekTotal = 0, lastWeekDone = 0, lastWeekTotal = 0;
+    for (let i = 6; i >= 0; i--) {
+      const date = DateUtils.addDays(today, -i);
+      const dateStr = DateUtils.format(date);
+      let scheduled = 0, done = 0;
+      State.habits.forEach(h => {
+        if (Habits.isScheduled(h, date) && Habits.existedOn(h, date)) {
+          scheduled++;
+          if (Habits.isDoneOn(h, dateStr)) done++;
+        }
+      });
+      thisWeekDone += done;
+      thisWeekTotal += scheduled;
+      days.push({ label: WEEKDAY_LABELS[date.getDay()], value: scheduled ? Math.round((done/scheduled)*100) : 0, done, scheduled, isToday: i === 0 });
+    }
+    for (let i = 7; i < 14; i++) {
+      const date = DateUtils.addDays(today, -i);
+      const dateStr = DateUtils.format(date);
+      State.habits.forEach(h => {
+        if (Habits.isScheduled(h, date) && Habits.existedOn(h, date)) {
+          lastWeekTotal++;
+          if (Habits.isDoneOn(h, dateStr)) lastWeekDone++;
+        }
+      });
+    }
+    const thisPct = thisWeekTotal ? Math.round((thisWeekDone/thisWeekTotal)*100) : 0;
+    const lastPct = lastWeekTotal ? Math.round((lastWeekDone/lastWeekTotal)*100) : 0;
+    const trend = thisPct - lastPct;
+    const peakDay = days.reduce((p, c) => c.value > p.value ? c : p, days[0]);
+    return { days, thisPct, lastPct, trend, peakDay, thisWeekDone, thisWeekTotal };
+  },
+  topHabits(limit) {
+    return State.habits.map(h => {
+      const streak = Habits.calculateStreak(h);
+      const strength = Habits.calculateStrength(h);
+      return { habit: h, streak, strength };
+    }).sort((a, b) => b.streak.current - a.streak.current).slice(0, limit || 5);
+  },
+  correlations() {
+    const habits = State.habits.filter(h => h.hType !== 'negative');
+    if (habits.length < 2) return [];
+    const pairs = [];
+    for (let i = 0; i < habits.length; i++) {
+      for (let j = i + 1; j < habits.length; j++) {
+        const corr = this.computeCorrelation(habits[i], habits[j]);
+        if (corr !== null && Math.abs(corr) > 0.3) pairs.push({ a: habits[i], b: habits[j], value: corr });
+      }
+    }
+    return pairs.sort((a, b) => Math.abs(b.value) - Math.abs(a.value)).slice(0, 5);
+  },
+  computeCorrelation(h1, h2) {
+    const today = new Date();
+    const dates = [];
+    for (let i = 0; i < 60; i++) {
+      const d = DateUtils.addDays(today, -i);
+      if (Habits.isScheduled(h1, d) && Habits.isScheduled(h2, d) && Habits.existedOn(h1, d) && Habits.existedOn(h2, d)) dates.push(DateUtils.format(d));
+    }
+    if (dates.length < 10) return null;
+    let both = 0, only1 = 0, only2 = 0, neither = 0;
+    dates.forEach(d => {
+      // إصلاح: العادات الكمية كانت لا تُحتسب أبدًا هنا
+      const d1 = Habits.isDoneOn(h1, d);
+      const d2 = Habits.isDoneOn(h2, d);
+      if (d1 && d2) both++;
+      else if (d1) only1++;
+      else if (d2) only2++;
+      else neither++;
+    });
+    if (both + only1 < 3 || both + only2 < 3) return null;
+    const numerator = (both * neither) - (only1 * only2);
+    const denom = Math.sqrt((both + only1) * (both + only2) * (neither + only1) * (neither + only2));
+    if (denom === 0) return 0;
+    return numerator / denom;
+  }
+};
+
+const Garden = {
+  getStage(streak) {
+    if (streak >= 100) return { name: 'شجرة أسطورية', leaves: 28, color: '#FFD700', stage: 5 };
+    if (streak >= 30) return { name: 'شجرة مثمرة', leaves: 20, color: '#34C759', stage: 4 };
+    if (streak >= 14) return { name: 'شجرة فتية', leaves: 14, color: '#34C759', stage: 3 };
+    if (streak >= 7) return { name: 'شتلة صغيرة', leaves: 8, color: '#5AC8FA', stage: 2 };
+    if (streak >= 3) return { name: 'برعم أخضر', leaves: 4, color: '#AFC865', stage: 1 };
+    if (streak >= 1) return { name: 'بذرة نابتة', leaves: 2, color: '#C7C7CC', stage: 0.5 };
+    return { name: 'بذرة', leaves: 0, color: '#8E8E93', stage: 0 };
+  },
+  renderSVG(streak, habitColor) {
+    const stage = this.getStage(streak);
+    const leaves = stage.leaves;
+    const color = habitColor || stage.color;
+    let leafEls = '';
+    for (let i = 0; i < leaves; i++) {
+      const angle = (i / leaves) * Math.PI * 2;
+      const layer = Math.floor(i / 6);
+      const radius = 35 + layer * 18;
+      const cx = 100 + Math.cos(angle) * radius * 0.7;
+      const cy = 90 - layer * 20 + Math.sin(angle) * radius * 0.4;
+      const size = 12 - layer * 1.5;
+      leafEls += `<ellipse cx="${cx}" cy="${cy}" rx="${size}" ry="${size * 0.7}" fill="${color}" opacity="${0.7 + layer * 0.1}" transform="rotate(${(angle * 180 / Math.PI)} ${cx} ${cy})"/>`;
+    }
+    const trunkHeight = 30 + stage.stage * 8;
+    return `<svg class="garden-svg" viewBox="0 0 200 180" xmlns="http://www.w3.org/2000/svg">
+      <ellipse cx="100" cy="170" rx="50" ry="6" fill="rgba(0,0,0,0.15)"/>
+      <rect x="95" y="${160 - trunkHeight}" width="10" height="${trunkHeight}" fill="#8B4513" rx="2"/>
+      ${leafEls}
+      ${stage.stage >= 4 ? '<circle cx="80" cy="60" r="6" fill="#FF3B30"/><circle cx="120" cy="55" r="5" fill="#FF9500"/><circle cx="100" cy="45" r="6" fill="#FFCC00"/>' : ''}
+      ${stage.stage >= 5 ? '<text x="100" y="30" text-anchor="middle" font-size="24">👑</text>' : ''}
+    </svg>`;
+  }
+};
+
+const Achievements = {
+  _lastCheck: 0,
+  _buildCtx() {
+    const total = Habits.totalCompletions();
+    const bestStreak = Habits.bestStreakAcross();
+    const el = Habits.earlyLateCompletes();
     return {
-      v: 1,
-      examDate: EXAM_DATE,
-      courses: [
-        { id: 'c_econ', name: 'الاقتصاد الهندسي', perWeek: 2, items: seq(8, 'المحاضرة') },
-        { id: 'c_heat', name: 'انتقال الحرارة والكتلة', perWeek: 2, items: [] },
-        { id: 'c_design', name: 'التصميم الهندسي 2', perWeek: 2, items: [
-          n('التصنيع في التصميم'), n('المسامير الحاملة'), n('المحامل الدحرجية'), n('المحامل الانزلاقية'), n('مكونات محرك الاحتراق الداخلي')
-        ] },
-        { id: 'c_comb', name: 'عمليات الاحتراق', perWeek: 2, items: [] },
-        { id: 'c_vib', name: 'الاهتزازات', perWeek: 2, items: [] },
-        { id: 'c_eth', name: 'أخلاقيات المهنة', perWeek: 1, items: [] },
-        { id: 'c_matlab', name: 'تطبيقات الحاسوب (ماتلاب)', perWeek: 1, items: [
-          n('الأساسيات والمصفوفات'), n('الدوال الجاهزة وكثيرات الحدود'), n('المصفوفات المتقدمة والأنظمة الخطية والرسم'),
-          n('ملفات M والدوال'), n('جمل التحكم والمخططات الانسيابية'), n('الرياضيات الرمزية'), n('Simulink')
-        ] },
-        { id: 'c_elast', name: 'نظرية المرونة', perWeek: 1, items: [] }
-      ],
-      tasks: []
+      // إصلاح: استخدام أطول سلسلة (best) بدل الحالية فقط
+      maxStreak: bestStreak.best,
+      totalCompletions: total.total,
+      totalSkips: total.skips,
+      totalJournals: Habits.totalJournals(),
+      maxStrength: Habits.maxStrength(),
+      perfectDays: Habits.countPerfectDays(),
+      earlyCompletes: el.early,
+      lateCompletes: el.late
     };
   },
-  normalize(raw) {
-    const base = this._seed();
-    if (!raw || typeof raw !== 'object') return base;
-    const out = { v: 1, examDate: /^\d{4}-\d{2}-\d{2}$/.test(raw.examDate) ? raw.examDate : EXAM_DATE, courses: [], tasks: [] };
-    const cs = Array.isArray(raw.courses) ? raw.courses : base.courses;
-    cs.forEach(c => {
-      if (!c || typeof c !== 'object') return;
-      out.courses.push({
-        id: (typeof c.id === 'string' && /^[a-zA-Z0-9_\-]+$/.test(c.id)) ? c.id : generateId(),
-        name: String(c.name || 'مادة').slice(0, 80),
-        perWeek: Math.max(0, Math.min(14, Number(c.perWeek) || 0)),
-        items: (Array.isArray(c.items) ? c.items : []).map(i => ({ t: String((i && i.t) || 'محاضرة').slice(0, 120), done: (i && Number(i.done)) || null }))
+  check(force) {
+    // إصلاح: تحديد نداء الفحص الثقيل (مرة كل 3 ثوانٍ كحد أقصى)
+    const now = Date.now();
+    if (!force && now - this._lastCheck < 3000) return;
+    this._lastCheck = now;
+    const ctx = this._buildCtx();
+    const newlyUnlocked = [];
+    ACHIEVEMENTS.forEach(a => {
+      if (!State.unlockedAchievements.has(a.id) && a.check(State, ctx)) {
+        State.unlockedAchievements.add(a.id);
+        newlyUnlocked.push(a);
+      }
+    });
+    if (newlyUnlocked.length > 0) {
+      Storage.saveNow();
+      newlyUnlocked.forEach((a, index) => {
+        setTimeout(() => UI.showAchievement(`🏆 ${a.title}`, a.desc || 'أحسنت!'), index * 800);
       });
-    });
-    (Array.isArray(raw.tasks) ? raw.tasks : []).forEach(t => {
-      if (!t || typeof t !== 'object') return;
-      out.tasks.push({ id: (typeof t.id === 'string' && /^[a-zA-Z0-9_\-]+$/.test(t.id)) ? t.id : generateId(), t: String(t.t || '').slice(0, 200), done: (Number(t.done) || null) });
-    });
-    return out;
-  },
-  load() {
-    let raw = null;
-    try { const s = localStorage.getItem(PLAN_KEY); if (s !== null) raw = JSON.parse(s); }
-    catch (e) {
-      try { localStorage.setItem(PLAN_KEY + '.corrupt', localStorage.getItem(PLAN_KEY)); } catch (x) {}
-      this._locked = true;
     }
-    this.data = this.normalize(raw);
   },
-  replace(raw) { this.data = this.normalize(raw); this._locked = false; this.saveNow(); },
-  save() { clearTimeout(this._timer); this._timer = setTimeout(() => this.saveNow(), 150); },
-  saveNow() {
-    clearTimeout(this._timer);
-    if (this._locked) return;
-    try { localStorage.setItem(PLAN_KEY, JSON.stringify(this.data)); } catch (e) { UI.toast('تعذّر الحفظ', 'error'); }
-    // نفس مسار النسخ السحابي: Storage.saveNow مُغلَّف في sync.js
-    try { if (window.HabitsSync) window.HabitsSync.touch(); } catch (e) {}
-  },
-  // ===== الأسبوع: من السبت إلى الجمعة =====
-  weekStartMs() { return Habits._weekStart(new Date()).getTime(); },
-  doneThisWeek(c) { const ws = this.weekStartMs(); return c.items.filter(i => i.done && i.done >= ws).length; },
-  nextItem(c) { return c.items.find(i => !i.done) || null; },
-  markNext(c) { const i = this.nextItem(c); if (!i) return false; i.done = Date.now(); this.save(); return true; },
-  undoLast(c) {
-    let best = null;
-    c.items.forEach(i => { if (i.done && (!best || i.done > best.done)) best = i; });
-    if (best) { best.done = null; this.save(); }
-    return !!best;
-  },
-  progress(c) { const total = c.items.length; const done = c.items.filter(i => i.done).length; return { total, done }; },
-  daysToExam() {
-    const [y, m, d] = this.data.examDate.split('-').map(Number);
-    const target = new Date(y, m - 1, d);
-    return Math.round((target - DateUtils.startOfDay(new Date())) / 864e5);
-  },
-  addTask(t) { t = (t || '').trim(); if (!t) return; this.data.tasks.unshift({ id: generateId(), t, done: null }); this.save(); },
-  toggleTask(id) { const t = this.data.tasks.find(x => x.id === id); if (!t) return; t.done = t.done ? null : Date.now(); this.save(); },
-  deleteTask(id) { this.data.tasks = this.data.tasks.filter(x => x.id !== id); this.save(); },
-  clearDoneTasks() { this.data.tasks = this.data.tasks.filter(x => !x.done); this.save(); }
+  getAll() {
+    const ctx = this._buildCtx();
+    return ACHIEVEMENTS.map(a => ({
+      ...a,
+      unlocked: State.unlockedAchievements.has(a.id) || a.check(State, ctx)
+    }));
+  }
 };
-/* ============ الواجهة: شاشة اليوم + العادات + الدراسة + الإعدادات ============ */
-const $id = (id) => document.getElementById(id);
-const ICON = {
-  today: '<svg viewBox="0 0 24 24"><path d="M12 3l2.6 5.6 6.1.7-4.5 4.2 1.2 6L12 16.5 6.6 19.5l1.2-6L3.3 9.3l6.1-.7z"/></svg>',
-  habits: '<svg viewBox="0 0 24 24"><path d="M4 12l5 5L20 6"/></svg>',
-  study: '<svg viewBox="0 0 24 24"><path d="M4 5h7a3 3 0 013 3v11a2 2 0 00-2-2H4zM20 5h-7a3 3 0 00-3 3v11a2 2 0 012-2h8z"/></svg>',
-  settings: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1"/></svg>'
-};
-const VT = { tab: 'today', detail: null, form: null, studyOpen: null };
-let formDraft = null;
 
+// إصلاح كامل لوحدة المشاركة:
+// 1) فاصلة مفقودة بين الدوال (خطأ نحوي يوقف السكربت كله)
+// 2) متغير streak غير معرّف داخل share
+// 3) fetch(dataURL) محجوب بسياسة CSP — استُبدل بـ toBlob مباشرة
+const ShareImage = {
+  generate(habit) {
+    const streak = Habits.calculateStreak(habit);
+    const strength = Habits.calculateStrength(habit);
+    const canvas = document.createElement('canvas');
+    canvas.width = 1080; canvas.height = 1080;
+    const ctx = canvas.getContext('2d');
+    const grad = ctx.createLinearGradient(0, 0, 1080, 1080);
+    grad.addColorStop(0, '#1a1a2e');
+    grad.addColorStop(1, '#16213e');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 1080, 1080);
+    ctx.globalAlpha = 0.08;
+    ctx.fillStyle = '#fff';
+    for (let i = 0; i < 8; i++) {
+      ctx.beginPath();
+      ctx.arc(Math.random() * 1080, Math.random() * 1080, Math.random() * 80 + 40, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = '#8E8E93';
+    ctx.font = '600 36px -apple-system, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('عاداتي برو', 540, 120);
+    ctx.fillStyle = '#fff';
+    ctx.font = '800 64px -apple-system, sans-serif';
+    ctx.fillText(habit.name.length > 25 ? habit.name.substring(0, 25) + '…' : habit.name, 540, 240);
+    ctx.fillStyle = '#FF9500';
+    ctx.font = '900 320px -apple-system, sans-serif';
+    ctx.fillText(String(streak.current), 540, 600);
+    ctx.fillStyle = '#fff';
+    ctx.font = '600 56px -apple-system, sans-serif';
+    ctx.fillText('🔥 يوم متتالي', 540, 700);
+    ctx.font = '500 32px -apple-system, sans-serif';
+    ctx.fillStyle = '#8E8E93';
+    ctx.fillText(`أطول سلسلة: ${streak.best}    •    قوة العادة: ${strength}%`, 540, 800);
+    ctx.font = '400 28px -apple-system, sans-serif';
+    ctx.fillText(DateUtils.formatArabic(new Date()), 540, 920);
+    ctx.fillStyle = '#48484A';
+    ctx.font = '500 24px -apple-system, sans-serif';
+    ctx.fillText('متتبع العادات الاحترافي', 540, 980);
+    return canvas;
+  },
+  share(habit) {
+    if (!habit) return;
+    const streak = Habits.calculateStreak(habit);
+    let canvas;
+    try { canvas = this.generate(habit); } catch(e) { UI.toast('تعذر إنشاء الصورة', 'error'); return; }
+    canvas.toBlob(async (blob) => {
+      if (!blob) { UI.toast('تعذر إنشاء الصورة', 'error'); return; }
+      const fallback = () => {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url; a.download = `streak-${habit.name}.png`;
+        document.body.appendChild(a); a.click(); document.body.removeChild(a);
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        UI.toast('تم حفظ الصورة ✓', 'success');
+      };
+      let file = null;
+      try { file = new File([blob], `streak-${habit.name}.png`, { type: 'image/png' }); } catch(e) {}
+      if (file && navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
+        try {
+          await navigator.share({ files: [file], title: `سلسلة ${habit.name}`, text: `${streak.current} يوم متتالي! 🔥` });
+        } catch(e) { /* أُلغيت المشاركة من المستخدم */ }
+      } else {
+        fallback();
+      }
+    }, 'image/png');
+  },
+  shareWithCelebration(habit) {
+    Feedback.celebrate();
+    Feedback.playSound('achievement');
+    this.share(habit);
+  }
+};
+
+/* ============================================================
+06 - الواجهة (UI): كل دوال العرض
+الرأس والفلاتر والقائمة وبطاقة العادة | التركيز | الإحصائيات | الحديقة | الإنجازات
+المحرر | التفاصيل (خريطة حرارية، آخر الأيام، الملاحظات) | الإعدادات | قائمة الإجراءات | الفرز
+القاعدة: دوال UI تعرض فقط، وكل المنطق في Habits
+============================================================ */
 const UI = {
+  el(id) { return document.getElementById(id); },
+  // إصلاح: إزالة الاحتفال التلقائي من كل توست (كان كونفيتي يظهر عند كل حفظ،
+  // ويتضاعف مع احتفال الإنجازات)
   toast(msg, type = 'info') {
-    const c = $id('toasts'); if (!c) return;
-    const t = document.createElement('div');
-    t.className = 'toast ' + type;
-    t.setAttribute('role', 'status');
-    t.textContent = msg;
-    c.appendChild(t);
+    const container = this.el('toastContainer');
+    if (!container) return;
+    const toast = document.createElement('div');
+    toast.className = `toast ${type}`;
+    const icons = { success: '✓', error: '✕', warning: '⚠', info: 'ℹ' };
+    toast.innerHTML = `
+      <div class="toast-icon">${icons[type] || icons.info}</div>
+      <span class="toast-message">${escapeHtml(msg)}</span>
+      <button type="button" class="toast-close" aria-label="إغلاق">✕</button>
+    `;
+    container.appendChild(toast);
+    const closeBtn = toast.querySelector('.toast-close');
+    closeBtn.addEventListener('click', () => {
+      toast.style.animation = 'slide-up-fade 0.3s reverse';
+      setTimeout(() => toast.remove(), 300);
+    });
     if (type === 'error') Feedback.haptic([30, 50, 30]);
-    setTimeout(() => { t.classList.add('out'); setTimeout(() => t.remove(), 300); }, type === 'error' ? 5000 : 2400);
+    const duration = type === 'error' ? 4000 : 2500;
+    setTimeout(() => {
+      if (toast.parentNode) {
+        toast.style.animation = 'slide-up-fade 0.3s reverse';
+        setTimeout(() => toast.remove(), 300);
+      }
+    }, duration);
   },
-  showAchievement() {},
-  closeSettings() {},
+  toastWithAction(msg, actionLabel, actionCallback, type = 'info') {
+    const container = this.el('toastContainer');
+    if (!container) return;
+    const toast = document.createElement('div');
+    toast.className = `toast ${type}`;
+    toast.innerHTML = `
+      <div class="toast-icon">${type === 'success' ? '✓' : 'ℹ'}</div>
+      <span class="toast-message">${escapeHtml(msg)}</span>
+      <button class="toast-action">${escapeHtml(actionLabel)}</button>
+    `;
+    container.appendChild(toast);
+    const actionBtn = toast.querySelector('.toast-action');
+    actionBtn.addEventListener('click', () => {
+      actionCallback();
+      toast.style.animation = 'slide-up-fade 0.3s reverse';
+      setTimeout(() => toast.remove(), 300);
+    });
+    setTimeout(() => {
+      if (toast.parentNode) {
+        toast.style.animation = 'slide-up-fade 0.3s reverse';
+        setTimeout(() => toast.remove(), 300);
+      }
+    }, 5000);
+  },
+  showAchievement(title, description) {
+    this.toast(`🏆 ${title}`, 'success');
+    Feedback.showAchievement();
+    if ('Notification' in window && Notification.permission === 'granted') {
+      try { new Notification('🏆 إنجاز جديد!', { body: title + (description ? ' - ' + description : '') }); } catch(e) {}
+    }
+  },
   render() {
-    if (!$id('view')) return;
-    Habits._cacheInvalid = true;
-    document.querySelectorAll('.nav-item').forEach(n => n.classList.toggle('active', n.dataset.tab === VT.tab && !VT.detail));
-    document.querySelectorAll('.tab-static').forEach(s => { s.hidden = !(VT.tab === 'settings' && !VT.detail && !VT.form); });
-    $id('view').hidden = VT.tab === 'settings' && !VT.detail && !VT.form;
-    if (VT.form) { $id('view').innerHTML = this.formHTML(); return; }
-    if (VT.detail) { $id('view').innerHTML = this.detailHTML(VT.detail); return; }
-    if (VT.tab === 'today') $id('view').innerHTML = this.todayHTML();
-    else if (VT.tab === 'habits') $id('view').innerHTML = this.habitsHTML();
-    else if (VT.tab === 'study') $id('view').innerHTML = this.studyHTML();
-    else this.renderSettings();
+    this.renderHeader();
+    this.renderFilters();
+    this.renderView();
+    Achievements.check(false);
   },
-
-  /* ---------- اليوم ---------- */
-  habitSub(h) {
-    const st = Habits.calculateStreak(h);
-    const parts = [];
-    if (h.hType === 'negative') parts.push('سلبية');
-    if (st.current > 0) parts.push('🔥 ' + st.current);
-    return parts.join(' · ');
+  renderHeader() {
+    this.el('greetingLabel').textContent = DateUtils.greeting();
+    const stats = Habits.dailyStats();
+    this.el('headerDate').textContent = DateUtils.formatArabic(new Date());
+    if (stats.scheduled === 0) this.el('greetingTitle').textContent = 'أضف عادتك الأولى';
+    else if (stats.done === stats.scheduled) this.el('greetingTitle').textContent = 'أحسنت! أكملت كل عاداتك';
+    else if (stats.percent >= 50) this.el('greetingTitle').textContent = 'تقدم رائع اليوم';
+    else this.el('greetingTitle').textContent = 'عاداتك بانتظارك';
+    this.el('statDone').textContent = stats.done;
+    this.el('statPending').textContent = stats.pending;
+    this.el('statBestStreak').textContent = Habits.bestStreakAcross().best;
+    const circumference = 2 * Math.PI * 25;
+    const offset = circumference - (stats.percent / 100) * circumference;
+    this.el('progressRing').style.strokeDashoffset = offset;
+    this.el('progressText').textContent = stats.percent + '%';
   },
-  todayRow(h) {
-    const ds = DateUtils.todayStr();
-    const cur = Habits.getCompletion(h, ds);
-    const done = Habits.isDoneOn(h, ds) && cur !== null && cur !== undefined;
-    const name = escapeHtml(h.name);
-    const col = safeColor(h.color);
-    let ctl = '', body = '';
-    if (h.hType === 'quant') {
-      const v = typeof cur === 'number' ? cur : 0;
-      const pct = Math.min(100, Math.round(v / h.target * 100));
-      const full = v >= h.target;
-      body = `<div class="sub">${v} / ${h.target} ${escapeHtml(h.unit || '')}</div><div class="bar"><i style="width:${pct}%;background:${col}"></i></div>`;
-      ctl = `${v > 0 ? `<button class="mini" data-act="q-minus" data-id="${h.id}" aria-label="إنقاص">−</button>` : ''}` +
-        (full ? `<button class="chk on" data-act="q-reset" data-id="${h.id}" style="--c:${col}" aria-label="إلغاء">✓</button>` : `<button class="chk plus" data-act="q-plus" data-id="${h.id}" style="--c:${col}" aria-label="زيادة">+</button>`);
-    } else if (h.hType === 'negative') {
-      const slip = cur === 'slipped', ok = cur === 'completed';
-      body = `<div class="sub">${escapeHtml(this.habitSub(h))}${slip ? ' · <b class="neg">زلّة اليوم</b>' : ok ? ' · صمدت اليوم' : ''}</div>`;
-      ctl = `<button class="chk ${slip ? 'bad on' : 'bad'}" data-act="n-slip" data-id="${h.id}" aria-label="زلّة">✗</button><button class="chk ${ok ? 'on' : ''}" data-act="n-ok" data-id="${h.id}" style="--c:${col}" aria-label="صمدت">✓</button>`;
-    } else {
-      const skipped = cur === 'skipped';
-      body = `<div class="sub">${escapeHtml(this.habitSub(h))}${skipped ? ' · يوم راحة' : ''}</div>`;
-      ctl = `<button class="chk ${done ? 'on' : ''}" data-act="n-tog" data-id="${h.id}" style="--c:${col}" aria-label="تم">✓</button>`;
-    }
-    return `<div class="row ${done ? 'is-done' : ''}"><button class="row-main" data-act="open-habit" data-id="${h.id}"><span class="name">${name}</span>${body}</button><div class="ctl">${ctl}</div></div>`;
-  },
-  todayHTML() {
+  renderFilters() {
     const today = new Date();
-    const days = Plan.daysToExam();
-    let habits = State.habits.filter(h => Habits.isScheduled(h, today));
-    const isDone = (h) => { const c = Habits.getCompletion(h, DateUtils.todayStr()); return c !== null && Habits.isDoneOn(h, DateUtils.todayStr()); };
-    habits = habits.slice().sort((a, b) => isDone(a) - isDone(b));
-    const doneN = habits.filter(isDone).length;
-    const cd = days > 0
-      ? `<div class="cd-num">${days}</div><div class="cd-text">يوم على بداية النهائي<small>${DateUtils.formatArabic(Plan.examDateObj())}</small></div>`
-      : days === 0 ? `<div class="cd-text"><b>النهائي يبدأ اليوم</b></div>` : `<div class="cd-text">بدأ النهائي</div>`;
-    const habitHTML = habits.length
-      ? habits.map(h => this.todayRow(h)).join('')
-      : `<div class="empty">${State.habits.length ? 'ما في عادات مجدولة اليوم' : 'ما أضفت عادات بعد'}<button class="btn" data-act="new-habit">+ عادة جديدة</button></div>`;
-    const studyHTML = Plan.data.courses.map(c => this.studyRow(c)).join('');
-    const tasks = Plan.data.tasks;
-    const taskHTML = tasks.map(t => `<div class="row task ${t.done ? 'is-done' : ''}"><button class="chk ${t.done ? 'on' : ''}" data-act="task-tog" data-id="${t.id}" aria-label="تم">✓</button><div class="row-main static"><span class="name">${escapeHtml(t.t)}</span></div><button class="mini" data-act="task-del" data-id="${t.id}" aria-label="حذف">✕</button></div>`).join('');
-    return `
-      <header class="top"><div><div class="date">${DateUtils.formatArabic(today)}</div><h1>${DateUtils.greeting()}</h1></div></header>
-      <section class="card countdown">${cd}</section>
-      <section class="block">
-        <div class="block-head"><h2>العادات</h2><span class="head-r"><span class="pill">${doneN} / ${habits.length}</span><button class="link" data-act="new-habit">+ عادة</button></span></div>
-        <div class="card list">${habitHTML}</div>
-      </section>
-      <section class="block">
-        <div class="block-head"><h2>الدراسة هذا الأسبوع</h2><button class="link" data-act="goto-study">تعديل</button></div>
-        <div class="card list">${studyHTML}</div>
-      </section>
-      <section class="block">
-        <div class="block-head"><h2>المهام</h2>${tasks.some(t => t.done) ? '<button class="link" data-act="task-clear">مسح المنجز</button>' : ''}</div>
-        <div class="card list">${taskHTML}<form class="add-row" data-form="task"><input id="taskInput" type="text" maxlength="200" placeholder="أضف مهمة…" autocomplete="off"><button class="btn small" type="submit">إضافة</button></form></div>
-      </section>`;
+    const todayStr = DateUtils.todayStr();
+    const counts = { all: 0, today: 0, pending: 0, strong: 0, weak: 0 };
+    State.habits.forEach(h => {
+      counts.all++;
+      const scheduled = Habits.isScheduled(h, today);
+      const isDone = Habits.isDoneOn(h, todayStr);
+      if (scheduled) counts.today++;
+      if (scheduled && !isDone) counts.pending++;
+      const strength = Habits.calculateStrength(h);
+      if (strength >= 70) counts.strong++;
+      if (strength < 40) counts.weak++;
+    });
+    this.el('countAll').textContent = counts.all;
+    this.el('countToday').textContent = counts.today;
+    this.el('countPending').textContent = counts.pending;
+    this.el('countStrong').textContent = counts.strong;
+    this.el('countWeak').textContent = counts.weak;
+    document.querySelectorAll('.filter-chip').forEach(chip => {
+      chip.classList.toggle('active', chip.dataset.filter === State.activeFilter);
+    });
   },
-  studyRow(c) {
-    const nx = Plan.nextItem(c);
-    const wk = Plan.doneThisWeek(c);
-    const met = c.perWeek > 0 && wk >= c.perWeek;
-    const dots = c.perWeek > 0 ? Array.from({ length: Math.min(c.perWeek, 14) }, (_, i) => `<i class="${i < wk ? 'on' : ''}"></i>`).join('') : '';
-    let main, btn;
-    if (!c.items.length) { main = '<div class="sub warn">أضف المحاضرات من تبويب الدراسة</div>'; btn = ''; }
-    else if (!nx) { main = '<div class="sub">خلصت كل المحاضرات ✓</div>'; btn = ''; }
-    else { main = `<div class="sub">${escapeHtml(nx.t)}</div>`; btn = `<button class="btn small ${met ? 'ghost' : ''}" data-act="study-done" data-id="${c.id}">تم</button>`; }
-    const undo = wk > 0 ? `<button class="mini" data-act="study-undo" data-id="${c.id}" aria-label="تراجع">↶</button>` : '';
-    return `<div class="row study ${met ? 'is-done' : ''}"><div class="row-main static"><span class="name">${escapeHtml(c.name)}</span>${main}<div class="dots">${dots}</div></div><div class="ctl">${undo}${btn}</div></div>`;
-  },
-
-  /* ---------- العادات ---------- */
-  habitsHTML() {
-    const list = State.habits.slice().sort((a, b) => Habits.calculateStreak(b).current - Habits.calculateStreak(a).current);
-    const rows = list.map(h => {
-      const st = Habits.calculateStreak(h);
-      return `<div class="row"><button class="row-main" data-act="open-habit" data-id="${h.id}"><span class="name"><i class="dot" style="background:${safeColor(h.color)}"></i>${escapeHtml(h.name)}</span><div class="sub">${escapeHtml(Habits.typeLabel(h))} · ${escapeHtml(Habits.scheduleLabel(h))}</div></button><div class="ctl stat"><b>${st.current}</b><small>سلسلة</small><b>${Habits.calculateStrength(h)}%</b><small>قوة</small></div></div>`;
-    }).join('');
-    return `<header class="top"><h1>العادات</h1><button class="btn small" data-act="new-habit">+ جديدة</button></header>
-      <div class="card list">${rows || '<div class="empty">ما في عادات بعد<button class="btn" data-act="new-habit">+ عادة جديدة</button></div>'}</div>`;
-  },
-  recentRows(h) {
-    let html = '';
-    for (let i = 0; i < 14; i++) {
-      const d = DateUtils.addDays(new Date(), -i);
-      const ds = DateUtils.format(d);
-      if (d < DateUtils.startOfDay(new Date(h.createdAt)) && i > 0) break;
-      const sched = Habits.isScheduled(h, d) || h.schedule.type === 'frequency';
-      const st = Habits.getCompletion(h, ds);
-      let label = '', cls = '';
-      if (!sched && st === null) { label = 'غير مجدول'; }
-      else if (h.hType === 'quant') {
-        if (typeof st === 'number') { label = `${st} / ${h.target} ${escapeHtml(h.unit || '')}` + (st >= h.target ? ' ✓' : ' (جزئي)'); if (st >= h.target) cls = 'ok'; }
-        else if (st === 'skipped') { label = Habits._skipIsFree(h, ds) ? '⏭ يوم راحة' : '⏭ تخطّي (فوق الحد، يكسر السلسلة)'; cls = Habits._skipIsFree(h, ds) ? 'skip' : 'bad'; }
-        else label = i === 0 ? 'بانتظار الإكمال' : '✗ غير مكتمل';
-      } else if (st === 'skipped') { label = Habits._skipIsFree(h, ds) ? '⏭ يوم راحة' : '⏭ تخطّي (فوق الحد، يكسر السلسلة)'; cls = Habits._skipIsFree(h, ds) ? 'skip' : 'bad'; }
-      else if (h.hType === 'negative') {
-        if (st === 'slipped') { label = '✗ زلّة'; cls = 'bad'; }
-        else if (Habits.isDoneOn(h, ds)) { label = '✓ صمدت'; cls = 'ok'; }
-        else if (i === 0) label = 'بانتظار الإكمال';
-        else label = 'لم يبدأ العدّ بعد';
-      } else if (st === 'completed') { label = '✓ مكتمل'; cls = 'ok'; }
-      else label = i === 0 ? 'بانتظار الإكمال' : '✗ غير مكتمل';
-      const when = i === 0 ? 'اليوم' : i === 1 ? 'أمس' : DateUtils.formatArabic(d);
-      let btns;
-      if (h.hType === 'negative') btns = `<button class="mini ${st === 'slipped' ? 'on bad' : ''}" data-act="d-slip" data-id="${h.id}" data-date="${ds}" aria-label="زلّة">✗</button><button class="mini ${(st === 'completed') ? 'on' : ''}" data-act="d-ok" data-id="${h.id}" data-date="${ds}" aria-label="صمدت">✓</button>`;
-      else btns = `<button class="mini ${st === 'skipped' ? 'on skip' : ''}" data-act="d-skip" data-id="${h.id}" data-date="${ds}" aria-label="يوم راحة">⏭</button><button class="mini ${Habits.isDoneOn(h, ds) && st !== 'skipped' ? 'on' : ''}" data-act="d-tog" data-id="${h.id}" data-date="${ds}" aria-label="تم">✓</button>`;
-      html += `<div class="row day"><div class="row-main static"><span class="name">${when}</span><div class="sub ${cls}">${label}</div></div><div class="ctl">${btns}</div></div>`;
+  renderView() {
+    const view = State.currentView;
+    const filters = this.el('filters');
+    const fab = this.el('fabBtn');
+    const homeView = this.el('homeView');
+    const otherView = this.el('otherView');
+    if (view === 'home') {
+      homeView.style.display = 'block';
+      otherView.style.display = 'none';
+      otherView.innerHTML = '';
+      filters.style.display = 'flex';
+      fab.style.display = 'flex';
+      this.renderList();
+    } else {
+      homeView.style.display = 'none';
+      otherView.style.display = 'block';
+      filters.style.display = 'none';
+      fab.style.display = 'none';
+      if (view === 'focus') this.renderFocusView();
+      else if (view === 'insights') this.renderInsightsView();
+      else if (view === 'garden') this.renderGardenView();
+      else if (view === 'achievements') this.renderAchievementsView();
     }
-    return html;
+    document.querySelectorAll('.nav-item').forEach(n => {
+      const isActive = n.dataset.view === view;
+      n.classList.toggle('active', isActive);
+      n.setAttribute('aria-selected', isActive ? 'true' : 'false');
+    });
   },
-  heatmap(h) {
-    const WEEKS = 13, today = new Date();
-    const start = DateUtils.addDays(today, -((WEEKS - 1) * 7 + today.getDay()));
+  renderList() {
+    const list = this.el('habitList');
+    const listHeader = this.el('listHeader');
+    const habits = Habits.getDisplayList();
+    if (State.habits.length === 0) {
+      listHeader.style.display = 'none';
+      list.innerHTML = `<div class="empty-state"><div class="empty-illustration"><svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg></div><div class="empty-title">ابدأ رحلتك</div><div class="empty-text">اضغط على زر + لإضافة عادتك الأولى. التغييرات الصغيرة يومياً تصنع فرقاً كبيراً.</div></div>`;
+      return;
+    }
+    if (habits.length === 0) {
+      listHeader.style.display = 'none';
+      list.innerHTML = `<div class="empty-state"><div class="empty-illustration" style="background:linear-gradient(135deg, var(--text-3), var(--text-2));"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg></div><div class="empty-title">لا توجد عادات</div><div class="empty-text">لا توجد عادات مطابقة للفلتر الحالي.</div></div>`;
+      return;
+    }
+    listHeader.style.display = 'flex';
+    list.innerHTML = habits.map((h, i) => this.renderHabitCard(h, i)).join('');
+  },
+  renderHabitCard(habit, index) {
+    const streak = Habits.calculateStreak(habit);
+    const strength = Habits.calculateStrength(habit);
+    const strengthColor = strength >= 70 ? 'var(--green)' : strength >= 40 ? 'var(--orange)' : 'var(--red)';
+    const streakClass = streak.current === 0 ? '' : streak.current >= 7 ? 'fire' : 'active';
+    const today = new Date();
+    let daysHtml = '';
+    for (let i = 6; i >= 0; i--) {
+      const date = DateUtils.addDays(today, -i);
+      daysHtml += this.renderDayCell(habit, date);
+    }
+    const completedToday = Habits.isCompletedToday(habit);
+    let cardClass = 'habit-card';
+    if (completedToday) cardClass += ' completed-today';
+    if (habit.hType === 'quant') cardClass += ' is-quant';
+    if (habit.hType === 'negative') cardClass += ' negative';
+    let tagsHtml = '';
+    if (habit.hType === 'quant') tagsHtml += `<span class="habit-tag quant">كمية</span>`;
+    if (habit.hType === 'negative') tagsHtml += `<span class="habit-tag neg">سلبية</span>`;
+    if (habit.stack) tagsHtml += `<span class="habit-tag stack">🔗 ${escapeHtml(habit.stack)}</span>`;
+    let quantHtml = '';
+    if (habit.hType === 'quant') {
+      const todayStr = DateUtils.todayStr();
+      const v = Habits.getCompletion(habit, todayStr);
+      const value = typeof v === 'number' ? v : 0;
+      const pct = Math.min(100, (value / habit.target) * 100);
+      quantHtml = `<div class="quant-progress">
+        <div class="quant-progress-header">
+          <span class="quant-progress-value">${value}<span style="color:var(--text-2); font-size:13px; font-weight:500;"> / ${habit.target} ${escapeHtml(habit.unit || '')}</span></span>
+          <span class="quant-progress-target">${Math.round(pct)}%</span>
+        </div>
+        <div class="quant-progress-bar"><div class="quant-progress-fill" style="width:${pct}%"></div></div>
+      </div>`;
+    }
+    return `<div class="${cardClass}" data-habit-id="${habit.id}" style="animation-delay:${index * 0.04}s; --habit-color:${safeColor(habit.color)}">
+      <div class="habit-card-header" data-action="open-detail" data-habit-id="${habit.id}">
+        <div class="habit-icon-circle"></div>
+        <div class="habit-info">
+          <div class="habit-name">${escapeHtml(habit.name)}</div>
+          <div class="habit-meta">
+            <span>${Habits.scheduleLabel(habit)}</span>
+            <span class="habit-meta-dot"></span>
+            <span>قوة ${strength}%</span>
+            ${tagsHtml ? '<span class="habit-meta-dot"></span>' + tagsHtml : ''}
+          </div>
+        </div>
+        <div class="streak-badge ${streakClass}"><span>🔥</span><span>${streak.current}</span></div>
+      </div>
+      ${quantHtml}
+      <div class="habit-strength">
+        <div class="strength-track"><div class="strength-fill" style="width:${strength}%; background:${strengthColor};"></div></div>
+        <div class="strength-percent">${strength}%</div>
+      </div>
+      <div class="day-grid">${daysHtml}</div>
+    </div>`;
+  },
+  renderDayCell(habit, date) {
+    const dateStr = DateUtils.format(date);
+    const status = Habits.getCompletion(habit, dateStr);
+    const scheduled = Habits.isScheduled(habit, date);
+    const isToday = DateUtils.isToday(date);
+    const isFuture = date > new Date() && !isToday;
+    let classes = 'day-cell';
+    let quantMark = '';
+    if (habit.hType === 'quant') {
+      if (typeof status === 'number') {
+        if (status >= habit.target) classes += ' completed quant';
+        else classes += ' quant-partial';
+        quantMark = `<span class="quant-mark">${status}</span>`;
+      }
+    } else {
+      if (habit.hType === 'negative') {
+        if (status === 'skipped') classes += ' skipped';
+        else if (status === 'slipped') classes += ' slipped';
+        else if (Habits.isDoneOn(habit, dateStr)) classes += ' completed';
+      }
+      else if (status === 'completed') classes += ' completed';
+      else if (status === 'skipped') classes += ' skipped';
+    }
+    // إصلاح: يوم له سجل (مكتمل/متخطٍ) لا يُعلَّم "غير مجدول" مهما قال منطق النافذة
+    if (!scheduled && status === null && !classes.includes(' completed')) classes += ' not-scheduled';
+    if (isToday) classes += ' today';
+    if (isFuture) classes += ' future';
+    return `<div class="${classes}" data-action="toggle-day" data-habit-id="${habit.id}" data-date="${dateStr}">
+      <div class="day-cell-label">${WEEKDAY_LABELS[date.getDay()]}</div>
+      <div class="day-cell-num">${date.getDate()}</div>
+      ${quantMark}
+      <svg class="check-icon" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
+    </div>`;
+  },
+  renderFocusView() {
+    const today = new Date();
+    const todayStr = DateUtils.todayStr();
+    const scheduled = State.habits.filter(h => Habits.isScheduled(h, today));
+    const container = this.el('otherView');
+    if (scheduled.length === 0) {
+      container.innerHTML = `<div class="focus-view"><div class="focus-intro"><div class="focus-intro-title">يوم راحة</div><div class="focus-intro-sub">لا توجد عادات مجدولة اليوم</div></div></div>`;
+      return;
+    }
+    const items = scheduled.map(h => {
+      const status = Habits.getCompletion(h, todayStr);
+      const isDone = Habits.isDoneOn(h, todayStr);
+      let extra = '';
+      if (h.hType === 'quant') {
+        const v = typeof status === 'number' ? status : 0;
+        extra = `<div class="focus-quant">
+          <button class="focus-quant-btn" data-action="quant-dec" data-habit-id="${h.id}">−</button>
+          <div class="focus-quant-value">${v} / ${h.target} ${escapeHtml(h.unit || '')}</div>
+          <button class="focus-quant-btn" data-action="quant-inc" data-habit-id="${h.id}">+</button>
+        </div>`;
+      }
+      return `<div class="focus-item ${isDone ? 'done' : ''}" style="--habit-color:${safeColor(h.color)}" data-habit-id="${h.id}">
+        <div class="focus-checkbox" data-action="focus-toggle" data-habit-id="${h.id}">
+          <svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
+        </div>
+        <div class="focus-info">
+          <div class="focus-name">${escapeHtml(h.name)}</div>
+          <div class="focus-meta">${Habits.scheduleLabel(h)} • ${Habits.typeLabel(h)}</div>
+          ${extra}
+        </div>
+      </div>`;
+    }).join('');
+    container.innerHTML = `<div class="focus-view">
+      <div class="focus-intro">
+        <div class="focus-intro-title">ركز على اليوم</div>
+        <div class="focus-intro-sub">${scheduled.length} عادة بانتظارك</div>
+      </div>
+      ${items}
+    </div>`;
+  },
+  renderInsightsView() {
+    const insights = Analytics.weeklyInsights();
+    const top = Analytics.topHabits(5);
+    const correlations = Analytics.correlations();
+    const trendClass = insights.trend > 0 ? 'up' : insights.trend < 0 ? 'down' : 'same';
+    const trendArrow = insights.trend > 0 ? '↑' : insights.trend < 0 ? '↓' : '→';
+    const bars = insights.days.map(d => {
+      const height = Math.max(4, d.value * 1.0);
+      const isPeak = d === insights.peakDay;
+      return `<div class="insight-bar ${isPeak ? 'peak' : ''}" style="height:${height}%">
+        <div class="insight-bar-value">${d.value}</div>
+        <div class="insight-bar-label">${d.label}</div>
+      </div>`;
+    }).join('');
+    const topRows = top.map((t, i) => {
+      const colors = ['var(--yellow)', 'var(--text-3)', 'var(--orange)', 'var(--purple)', 'var(--blue)'];
+      return `<div class="insight-row">
+        <div class="insight-row-icon" style="background:${colors[i]}22; color:${colors[i]};">${i+1}</div>
+        <div class="insight-row-info">
+          <div class="insight-row-name">${escapeHtml(t.habit.name)}</div>
+          <div class="insight-row-meta">قوة ${t.strength}% • أطول سلسلة ${t.streak.best}</div>
+        </div>
+        <div class="insight-row-value" style="color:var(--orange)">🔥 ${t.streak.current}</div>
+      </div>`;
+    }).join('');
+    const corrRows = correlations.length === 0
+      ? `<div style="text-align:center; color:var(--text-2); padding:20px; font-size:13px;">لا توجد بيانات كافية لتحليل الارتباطات. استخدم التطبيق لأسبوع آخر على الأقل.</div>`
+      : correlations.map(c => {
+          const pct = Math.round(Math.abs(c.value) * 100);
+          const cls = c.value > 0.5 ? 'strong' : c.value > 0.3 ? 'medium' : 'weak';
+          const sign = c.value > 0 ? '+' : '';
+          return `<div class="correlation-row">
+            <div class="corr-strength ${cls}">${sign}${pct}%</div>
+            <div class="corr-info">عندما تُكمل <strong>${escapeHtml(c.a.name)}</strong>، تميل لإكمال <strong>${escapeHtml(c.b.name)}</strong> في نفس اليوم.</div>
+          </div>`;
+        }).join('');
+    this.el('otherView').innerHTML = `<div class="insights-container">
+      <div class="insight-card">
+        <div class="insight-card-title">إنجاز هذا الأسبوع</div>
+        <div class="insight-hero">
+          <div class="insight-hero-number">${insights.thisPct}%</div>
+          <div class="insight-hero-label">${insights.thisWeekDone} من ${insights.thisWeekTotal} عادة مكتملة</div>
+          <div class="insight-hero-trend ${trendClass}">${trendArrow} ${Math.abs(insights.trend)}% عن الأسبوع الماضي</div>
+        </div>
+      </div>
+      <div class="insight-card">
+        <div class="insight-card-title">الأسبوع حسب اليوم</div>
+        <div class="insight-bars" style="margin-top:24px; margin-bottom:24px;">${bars}</div>
+      </div>
+      <div class="insight-card">
+        <div class="insight-card-title">أفضل العادات</div>
+        ${topRows || '<div style="text-align:center; color:var(--text-2); padding:20px;">لا توجد بيانات</div>'}
+      </div>
+      <div class="insight-card">
+        <div class="insight-card-title">روابط بين العادات</div>
+        ${corrRows}
+        <div style="font-size:11px; color:var(--text-2); margin-top:12px; line-height:1.5; padding:8px 10px; background:var(--card-2); border-radius:8px;">
+          ℹ️ هذه الارتباطات استكشافية وقد لا تكون سببية. تحتاج لـ 10 أيام بيانات على الأقل لكل عادة.
+        </div>
+      </div>
+    </div>`;
+  },
+  renderGardenView() {
+    if (State.habits.length === 0) {
+      this.el('otherView').innerHTML = `<div class="empty-state"><div class="empty-illustration" style="background:linear-gradient(135deg, var(--green), var(--mint));"><svg viewBox="0 0 24 24"><path d="M12 22V8M12 8c0-3 2-5 5-5s5 2 5 5-2 5-5 5h-5z"/></svg></div><div class="empty-title">حديقتك فارغة</div><div class="empty-text">أضف عادات لتنمو فيها الأشجار وتزدهر مع كل يوم إكمال.</div></div>`;
+      return;
+    }
+    const trees = State.habits.map(h => {
+      const streak = Habits.calculateStreak(h);
+      const stage = Garden.getStage(streak.current);
+      const svg = Garden.renderSVG(streak.current, h.color);
+      return `<div class="garden-tree-card" data-action="open-detail" data-habit-id="${h.id}">
+        <div class="garden-tree-header">
+          <div class="garden-tree-name">${escapeHtml(h.name)}</div>
+          <div class="garden-tree-stats">🔥 ${streak.current} يوم • ${stage.name}</div>
+        </div>
+        <div class="garden-svg-wrap">${svg}</div>
+        <div class="garden-stage">${stage.name}</div>
+      </div>`;
+    }).join('');
+    this.el('otherView').innerHTML = `<div class="garden-container">${trees}</div>`;
+  },
+  renderAchievementsView() {
+    const all = Achievements.getAll();
+    const unlocked = all.filter(a => a.unlocked).length;
+    const cards = all.map(a => `
+      <div class="achievement-card ${a.unlocked ? '' : 'locked'}">
+        <div class="achievement-icon">${a.icon}</div>
+        <div class="achievement-title">${a.title}</div>
+        <div class="achievement-desc">${a.desc}</div>
+      </div>
+    `).join('');
+    this.el('otherView').innerHTML = `<div class="achievements-container">
+      <div class="insight-card" style="text-align:center; padding:24px;">
+        <div class="insight-hero-number" style="font-size:48px;">${unlocked}/${all.length}</div>
+        <div class="insight-hero-label" style="margin-top:8px;">إنجازات مفتوحة</div>
+      </div>
+      <div class="achievements-grid">${cards}</div>
+    </div>`;
+  },
+  openEditor(habitId) {
+    State.editingHabitId = habitId;
+    if (habitId) {
+      const h = Habits.getById(habitId);
+      if (!h) return;
+      this.el('editorTitle').textContent = 'تعديل العادة';
+      this.el('deleteSection').style.display = 'block';
+      State.formDraft = {
+        name: h.name, color: h.color, scheduleType: h.schedule.type,
+        weeklyDays: [...h.schedule.days], frequency: h.schedule.frequency,
+        hType: h.hType, target: h.target, unit: h.unit, stack: h.stack, reminder: h.reminder
+      };
+    } else {
+      this.el('editorTitle').textContent = 'عادة جديدة';
+      this.el('deleteSection').style.display = 'none';
+      State.formDraft = { color: COLORS[1].value, scheduleType: 'daily', weeklyDays: [0,1,2,3,4,5,6], frequency: 3, hType: 'normal', target: 8, unit: 'أكواب', stack: '', reminder: '', name: '' };
+    }
+    this.renderEditor();
+    this.el('editorOverlay').classList.add('active');
+    setTimeout(() => this.el('habitNameInput').focus(), 350);
+  },
+  renderEditor() {
+    this.el('habitNameInput').value = State.formDraft.name || '';
+    this.el('stackInput').value = State.formDraft.stack || '';
+    this.el('reminderInput').value = State.formDraft.reminder || '';
+    this.el('targetValue').textContent = State.formDraft.target;
+    // إصلاح: مزامنة وحدة القياس المعروضة بجانب الرقم
+    this.el('targetUnit').textContent = State.formDraft.unit || '';
+    this.el('unitInput').value = State.formDraft.unit || '';
+    this.el('colorGrid').innerHTML = COLORS.map(c => `<div class="color-swatch ${c.value === State.formDraft.color ? 'selected' : ''}" style="background:${c.value}" data-color="${c.value}"></div>`).join('');
+    document.querySelectorAll('#habitTypeSegmented .segmented-btn').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.htype === State.formDraft.hType);
+    });
+    this.el('quantOptions').style.display = State.formDraft.hType === 'quant' ? 'block' : 'none';
+    document.querySelectorAll('#scheduleSegmented .segmented-btn').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.type === State.formDraft.scheduleType);
+    });
+    this.el('weeklyOptions').style.display = State.formDraft.scheduleType === 'weekly' ? 'block' : 'none';
+    this.el('frequencyOptions').style.display = State.formDraft.scheduleType === 'frequency' ? 'block' : 'none';
+    this.el('weekdayGrid').innerHTML = WEEKDAY_LABELS.map((label, idx) => `<button class="weekday-btn ${State.formDraft.weeklyDays.includes(idx) ? 'selected' : ''}" data-day="${idx}">${label}</button>`).join('');
+    this.el('freqValue').textContent = State.formDraft.frequency;
+    this.el('targetMinus').disabled = State.formDraft.target <= 1;
+  },
+  closeEditor() { this.el('editorOverlay').classList.remove('active'); State.editingHabitId = null; },
+  saveEditor() {
+    const name = this.el('habitNameInput').value.trim();
+    if (!name) { UI.toast('اكتب اسم العادة أولاً', 'error'); return; }
+    State.formDraft.unit = this.el('unitInput').value.trim();
+    State.formDraft.stack = this.el('stackInput').value.trim();
+    State.formDraft.reminder = this.el('reminderInput').value;
+    // إصلاح: منع عادة "أيام محددة" بدون أي يوم
+    if (State.formDraft.scheduleType === 'weekly' && State.formDraft.weeklyDays.length === 0) {
+      UI.toast('اختر يوماً واحداً على الأقل', 'error'); return;
+    }
+    const draft = { ...State.formDraft, name };
+    if (State.editingHabitId) {
+      Habits.update(State.editingHabitId, draft);
+      UI.toast('تم تحديث العادة ✓', 'success');
+    } else {
+      Habits.create(draft);
+      UI.toast('تم إنشاء العادة ✓', 'success');
+    }
+    Notifications.scheduleAll();
+    this.closeEditor(); this.render();
+  },
+  openDetail(habitId) {
+    const h = Habits.getById(habitId); if (!h) return;
+    State.detailHabitId = habitId;
+    this.el('detailName').textContent = h.name;
+    this.el('detailHeroIcon').style.background = h.color;
+    this.el('detailSchedule').textContent = 'التكرار: ' + Habits.scheduleLabel(h) + ' • ' + Habits.typeLabel(h);
+    const streak = Habits.calculateStreak(h);
+    const strength = Habits.calculateStrength(h);
+    this.el('statCurrent').textContent = streak.current;
+    this.el('statBest').textContent = streak.best;
+    this.el('statStrength').textContent = strength + '%';
+    this.renderHeatmap(h);
+    this.renderRecentDays(h);
+    this.renderJournal(h);
+    this.el('detailOverlay').classList.add('active');
+  },
+  closeDetail() { this.el('detailOverlay').classList.remove('active'); State.detailHabitId = null; this.render(); },
+  renderHeatmap(habit) {
+    const WEEKS = 13;
+    const today = new Date();
+    const todayDay = today.getDay();
+    const startDate = DateUtils.addDays(today, -((WEEKS - 1) * 7 + todayDay));
+    let monthLabelsHtml = '';
+    let lastMonth = -1;
+    for (let week = 0; week < WEEKS; week++) {
+      const date = DateUtils.addDays(startDate, week * 7);
+      const m = date.getMonth();
+      if (m !== lastMonth) { monthLabelsHtml += `<span>${MONTHS_SHORT[m]}</span>`; lastMonth = m; }
+      else { monthLabelsHtml += `<span></span>`; }
+    }
+    this.el('monthLabels').innerHTML = monthLabelsHtml;
     let html = '';
     for (let day = 0; day < 7; day++) {
-      html += '<div class="hm-row">';
-      for (let w = 0; w < WEEKS; w++) {
-        const d = DateUtils.addDays(start, w * 7 + day);
-        const ds = DateUtils.format(d);
-        const future = d > today && !DateUtils.isSameDay(d, today);
-        const st = Habits.getCompletion(h, ds);
-        let c = 'hm';
-        if (future) c += ' f';
-        else if (st === 'skipped') c += ' s';
-        else if (st === 'slipped') c += ' x';
-        else if (h.hType === 'quant' && typeof st === 'number') c += st >= h.target ? ' l4' : st >= h.target / 2 ? ' l3' : ' l2';
-        else if (Habits.isDoneOn(h, ds) && (st !== null || h.hType === 'negative')) c += ' l4';
-        else if (Habits.isScheduled(h, d)) c += ' l1';
-        html += `<i class="${c}" title="${ds}"></i>`;
+      html += '<div class="heatmap-row">';
+      for (let week = 0; week < WEEKS; week++) {
+        const date = DateUtils.addDays(startDate, week * 7 + day);
+        const dateStr = DateUtils.format(date);
+        const isFuture = date > today && !DateUtils.isSameDay(date, today);
+        const isScheduled = Habits.isScheduled(habit, date);
+        const status = Habits.getCompletion(habit, dateStr);
+        let cls = 'heatmap-cell';
+        if (isFuture) cls += ' future';
+        else if (status === 'skipped') cls += ' skipped';
+        else if (habit.hType === 'quant' && typeof status === 'number') {
+          if (status >= habit.target) cls += ' level-4';
+          else if (status >= habit.target * 0.5) cls += ' level-3';
+          else cls += ' level-2';
+        }
+        else if (status === 'slipped') cls += ' slipped';
+        else if (status === 'completed' || (habit.hType === 'negative' && isScheduled && Habits.isDoneOn(habit, dateStr))) cls += ' level-4';
+        else if (!isScheduled) cls += ' level-0';
+        else cls += ' level-1';
+        html += `<div class="${cls}" title="${dateStr}"></div>`;
       }
       html += '</div>';
     }
-    return `<div class="heat" style="--hc:${safeColor(h.color)}">${html}</div>`;
+    const heatmap = this.el('heatmap');
+    heatmap.innerHTML = html;
+    heatmap.style.setProperty('--habit-color', habit.color);
+    const legend = this.el('heatmapLegend');
+    if (legend) {
+      legend.querySelectorAll('.legend-mid').forEach(cell => { cell.style.background = habit.color; });
+    }
   },
-  detailHTML(id) {
-    const h = Habits.getById(id);
-    if (!h) { VT.detail = null; return this.habitsHTML(); }
-    const st = Habits.calculateStreak(h), strength = Habits.calculateStrength(h);
-    let total = 0;
-    Object.values(h.completions).forEach(s => { if (s === 'completed' || (typeof s === 'number' && s >= h.target)) total++; });
-    const note = h.hType === 'negative' ? '<div class="note">عادة سلبية: ✓ = صمدت، ✗ = زلّة. العدّ يبدأ من أول يوم تسجّله، وبعده الأيام بدون تسجيل تُحسب صمدت. الضغط مرة ثانية على اليوم يلغي التسجيل.</div>' : '';
-    return `<header class="top"><button class="back" data-act="back">‹ رجوع</button><div class="top-actions"><button class="btn small ghost" data-act="edit-habit" data-id="${h.id}">تعديل</button><button class="btn small danger" data-act="del-habit" data-id="${h.id}">حذف</button></div></header>
-      <h1 class="detail-title"><i class="dot" style="background:${safeColor(h.color)}"></i>${escapeHtml(h.name)}</h1>
-      <div class="detail-sub">${escapeHtml(Habits.typeLabel(h))} · ${escapeHtml(Habits.scheduleLabel(h))}${h.reminder ? ' · 🔔 ' + escapeHtml(h.reminder) : ''}</div>
-      <section class="stats"><div class="card stat-box"><b>${st.current}</b><small>السلسلة</small></div><div class="card stat-box"><b>${st.best}</b><small>أفضل سلسلة</small></div><div class="card stat-box"><b>${strength}%</b><small>القوة</small></div><div class="card stat-box"><b>${total}</b><small>إكمالات</small></div></section>
-      <section class="block"><div class="block-head"><h2>آخر 13 أسبوع</h2></div><div class="card pad">${this.heatmap(h)}</div></section>
-      <section class="block"><div class="block-head"><h2>آخر 14 يوم</h2></div>${note}<div class="card list">${this.recentRows(h)}</div></section>`;
+  renderRecentDays(habit) {
+    const today = new Date();
+    let html = '';
+    for (let i = 0; i < 7; i++) {
+      const date = DateUtils.addDays(today, -i);
+      const dateStr = DateUtils.format(date);
+      const status = Habits.getCompletion(habit, dateStr);
+      const scheduled = Habits.isScheduled(habit, date);
+      const dateLabel = i === 0 ? 'اليوم' : (i === 1 ? 'أمس' : DateUtils.formatArabic(date));
+      let statusLabel = 'غير مجدول', statusClass = '';
+      if (scheduled) {
+        if (habit.hType === 'quant') {
+          if (typeof status === 'number') {
+            statusLabel = `${status} / ${habit.target} ${escapeHtml(habit.unit || '')}`;
+            if (status >= habit.target) { statusLabel += ' ✓'; statusClass = 'completed'; }
+            else statusLabel += ' (جزئي)';
+          } else if (status === 'skipped') {
+            if (Habits._skipIsFree(habit, dateStr)) { statusLabel = '⏭ يوم راحة'; statusClass = 'skipped'; }
+            else { statusLabel = '⏭ تخطّي (فوق الحد، يكسر السلسلة)'; statusClass = 'slipped'; }
+          } else if (i === 0) statusLabel = 'بانتظار الإكمال';
+          else statusLabel = '✗ غير مكتمل';
+        } else if (status === 'completed') { statusLabel = '✓ مكتمل'; statusClass = 'completed'; }
+        else if (status === 'skipped') {
+          if (Habits._skipIsFree(habit, dateStr)) { statusLabel = '⏭ يوم راحة'; statusClass = 'skipped'; }
+          else { statusLabel = '⏭ تخطّي (فوق الحد، يكسر السلسلة)'; statusClass = 'slipped'; }
+        }
+        else if (habit.hType === 'negative' && status === 'slipped') { statusLabel = '✗ زلّة'; statusClass = 'slipped'; }
+        else if (habit.hType === 'negative' && Habits.isDoneOn(habit, dateStr)) { statusLabel = '✓ صمدت'; statusClass = 'completed'; }
+        else if (i === 0) statusLabel = 'بانتظار الإكمال';
+        else if (habit.hType === 'negative') statusLabel = 'لم يبدأ العدّ بعد';
+        else statusLabel = '✗ غير مكتمل';
+      }
+      // إصلاح: تفعيل زر ✓ للعادات الكمية أيضًا
+      const completeActive = (status !== 'skipped' && Habits.isDoneOn(habit, dateStr)) ? 'active complete' : '';
+      const skipActive = status === 'skipped' ? 'active skip' : '';
+      html += `<div class="recent-day-row">
+        <div class="recent-day-info">
+          <div class="recent-day-date">${dateLabel}</div>
+          <div class="recent-day-status ${statusClass}">${statusLabel}</div>
+        </div>
+        <div class="recent-day-actions">
+          <button class="action-pill ${completeActive}" data-action="set-status" data-habit-id="${habit.id}" data-date="${dateStr}" data-status="completed">✓</button>
+          <button class="action-pill ${skipActive}" data-action="set-status" data-habit-id="${habit.id}" data-date="${dateStr}" data-status="skipped">⏭</button>
+          ${habit.hType === 'negative' ? `<button class="action-pill ${status === 'slipped' ? 'active slip' : ''}" data-action="set-status" data-habit-id="${habit.id}" data-date="${dateStr}" data-status="slipped">✗</button>` : ''}
+        </div>
+      </div>`;
+    }
+    if (habit.hType === 'negative') html = '<div class="neg-note">عادة سلبية: ✓ = صمدت، ✗ = زلّة. العدّ يبدأ من أول يوم تسجّله، وبعده الأيام بدون تسجيل تُحسب صمدت. الضغط مرة ثانية على اليوم يلغي التسجيل.</div>' + html;
+    this.el('recentDaysList').innerHTML = html;
   },
-
-  /* ---------- نموذج العادة ---------- */
-  formHTML() {
-    const f = formDraft;
-    const seg = (name, opts, cur) => `<div class="seg" role="group">${opts.map(o => `<button type="button" class="${o[0] === cur ? 'on' : ''}" data-act="f-set" data-k="${name}" data-v="${o[0]}">${o[1]}</button>`).join('')}</div>`;
-    const days = WEEKDAY_FULL.map((n, i) => `<button type="button" class="chip ${f.weeklyDays.includes(i) ? 'on' : ''}" data-act="f-day" data-v="${i}">${n}</button>`).join('');
-    const colors = COLORS.map(c => `<button type="button" class="sw ${f.color === c.value ? 'on' : ''}" data-act="f-set" data-k="color" data-v="${c.value}" style="background:${c.value}" aria-label="${c.name}"></button>`).join('');
-    return `<header class="top"><button class="back" data-act="f-cancel">‹ إلغاء</button><h1 class="small-title">${f.id ? 'تعديل العادة' : 'عادة جديدة'}</h1></header>
-      <form class="card pad form" data-form="habit">
-        <label>الاسم<input id="fName" type="text" maxlength="60" value="${escapeHtml(f.name)}" placeholder="مثال: قراءة"></label>
-        <div class="lbl">النوع</div>${seg('hType', [['normal', 'عادية'], ['quant', 'كمية'], ['negative', 'سلبية (أتركها)']], f.hType)}
-        ${f.hType === 'quant' ? `<div class="two"><label>الهدف<input id="fTarget" type="number" min="1" max="100000" inputmode="numeric" value="${f.target}"></label><label>الوحدة<input id="fUnit" type="text" maxlength="20" value="${escapeHtml(f.unit)}" placeholder="أكواب"></label></div>` : ''}
-        <div class="lbl">الجدول</div>${seg('scheduleType', [['daily', 'كل يوم'], ['weekly', 'أيام محددة'], ['frequency', 'مرات أسبوعياً']], f.scheduleType)}
-        ${f.scheduleType === 'weekly' ? `<div class="chips">${days}</div>` : ''}
-        ${f.scheduleType === 'frequency' ? `<label>عدد المرات في الأسبوع (سبت–جمعة)<input id="fFreq" type="number" min="1" max="7" inputmode="numeric" value="${f.frequency}"></label>` : ''}
-        <label>تذكير (اختياري)<input id="fRem" type="time" value="${escapeHtml(f.reminder)}"></label>
-        <div class="lbl">اللون</div><div class="swatches">${colors}</div>
-        <button class="btn block-btn" type="submit">حفظ</button>
-      </form>`;
-  },
-  openForm(id) {
-    const h = id ? Habits.getById(id) : null;
-    formDraft = h ? { id: h.id, name: h.name, hType: h.hType, target: h.target, unit: h.unit || '', scheduleType: h.schedule.type, weeklyDays: [...h.schedule.days], frequency: h.schedule.frequency, reminder: h.reminder || '', color: h.color }
-      : { id: null, name: '', hType: 'normal', target: 8, unit: 'أكواب', scheduleType: 'daily', weeklyDays: [0, 1, 2, 3, 4, 5, 6], frequency: 3, reminder: '', color: COLORS[1].value };
-    VT.form = true; this.render(); window.scrollTo(0, 0);
-  },
-  readForm() {
-    const f = formDraft, v = (i) => { const e = $id(i); return e ? e.value : null; };
-    if (v('fName') !== null) f.name = v('fName');
-    if (v('fTarget') !== null) f.target = Math.max(1, parseInt(v('fTarget'), 10) || 1);
-    if (v('fUnit') !== null) f.unit = v('fUnit');
-    if (v('fFreq') !== null) f.frequency = Math.max(1, Math.min(7, parseInt(v('fFreq'), 10) || 3));
-    if (v('fRem') !== null) f.reminder = v('fRem');
-  },
-
-  /* ---------- الدراسة ---------- */
-  studyHTML() {
-    const d = Plan.data;
-    const cards = d.courses.map((c, ci) => {
-      const p = Plan.progress(c);
-      const open = VT.studyOpen === c.id;
-      const items = open ? c.items.map((it, ii) => `<div class="row item ${it.done ? 'is-done' : ''}"><button class="chk ${it.done ? 'on' : ''}" data-act="it-tog" data-id="${c.id}" data-i="${ii}" aria-label="تم">✓</button><div class="row-main static"><span class="name">${escapeHtml(it.t)}</span></div><button class="mini" data-act="it-del" data-id="${c.id}" data-i="${ii}" aria-label="حذف">✕</button></div>`).join('') : '';
-      const pct = p.total ? Math.round(p.done / p.total * 100) : 0;
-      return `<div class="card course"><button class="course-head" data-act="course-open" data-id="${c.id}"><span class="name">${escapeHtml(c.name)}</span><span class="sub">${p.done} / ${p.total} محاضرة · ${c.perWeek} أسبوعياً</span><div class="bar"><i style="width:${pct}%"></i></div></button>
-        ${open ? `<div class="course-body">${items || '<div class="sub pad">ما في محاضرات بعد</div>'}
-          <form class="add-row" data-form="item" data-id="${c.id}"><input type="text" maxlength="120" placeholder="اسم محاضرة جديدة…" autocomplete="off"><button class="btn small" type="submit">إضافة</button></form>
-          <form class="add-row" data-form="bulk" data-id="${c.id}"><input type="number" min="1" max="60" inputmode="numeric" placeholder="أو عدد المحاضرات (تُضاف بالأرقام)"><button class="btn small ghost" type="submit">إضافة</button></form>
-          <div class="course-tools"><label>أسبوعياً<input type="number" min="0" max="14" inputmode="numeric" value="${c.perWeek}" data-act="perweek" data-id="${c.id}"></label>
-          <button class="mini" data-act="course-up" data-id="${c.id}" ${ci === 0 ? 'disabled' : ''} aria-label="أعلى">↑</button><button class="mini" data-act="course-down" data-id="${c.id}" ${ci === d.courses.length - 1 ? 'disabled' : ''} aria-label="أسفل">↓</button>
-          <button class="mini" data-act="course-rename" data-id="${c.id}">اسم</button><button class="mini danger" data-act="course-del" data-id="${c.id}">حذف</button></div></div>` : ''}</div>`;
+  renderJournal(habit) {
+    const todayStr = DateUtils.todayStr();
+    const todayEntry = habit.journals && habit.journals[todayStr] ? habit.journals[todayStr] : '';
+    this.el('journalInput').value = todayEntry;
+    const dates = habit.journals ? Object.keys(habit.journals).sort().reverse().filter(d => d !== todayStr).slice(0, 5) : [];
+    if (dates.length === 0) { this.el('journalHistory').innerHTML = ''; return; }
+    const historyHtml = dates.map(d => {
+      const date = DateUtils.parse(d);
+      const label = DateUtils.isToday(date) ? 'اليوم' : DateUtils.formatArabic(date);
+      return `<div class="journal-entry">
+        <div class="journal-entry-date">${label}</div>
+        <div class="journal-entry-text">${escapeHtml(habit.journals[d])}</div>
+      </div>`;
     }).join('');
-    return `<header class="top"><h1>الدراسة</h1></header>
-      <div class="card pad exam-row"><label>بداية النهائي<input type="date" id="examDate" value="${escapeHtml(d.examDate)}"></label></div>
-      <div class="block-head"><h2>المواد بالترتيب</h2><button class="link" data-act="course-add">+ مادة</button></div>
-      ${cards}`;
+    this.el('journalHistory').innerHTML = `<div class="modal-label" style="margin-top:14px;">سجل الملاحظات</div>${historyHtml}`;
   },
-
-  renderSettings() {
-    const h = State.habits.length;
-    const el = $id('statHabitsCount'); if (el) el.textContent = String(h);
-    document.querySelectorAll('.theme-option').forEach(o => o.classList.toggle('selected', o.dataset.theme === Settings.data.theme));
-    const s = $id('soundToggle'), ha = $id('hapticToggle');
-    if (s) s.classList.toggle('on', Settings.data.sound);
-    if (ha) ha.classList.toggle('on', Settings.data.haptic);
-    if (window.HabitsPush) window.HabitsPush.render();
-    if (window.HabitsSync) window.HabitsSync.render();
-  }
-};
-Plan.examDateObj = function () { const [y, m, d] = this.data.examDate.split('-').map(Number); return new Date(y, m - 1, d); };
-
-/* ============ الأحداث ============ */
-const Events = {
-  go(tab) { VT.tab = tab; VT.detail = null; VT.form = null; UI.render(); window.scrollTo(0, 0); },
-  habitAct(act, id, date) {
-    const h = Habits.getById(id); if (!h) return;
-    const ds = date || DateUtils.todayStr();
-    if (act === 'n-tog') Habits.toggle(h, ds);
-    else if (act === 'n-ok') { Habits.setCompletion(h, ds, Habits.getCompletion(h, ds) === 'completed' ? null : 'completed'); }
-    else if (act === 'n-slip' || act === 'd-slip') Habits.setCompletion(h, ds, Habits.getCompletion(h, ds) === 'slipped' ? null : 'slipped');
-    else if (act === 'd-ok') Habits.setCompletion(h, ds, Habits.getCompletion(h, ds) === 'completed' ? null : 'completed');
-    else if (act === 'd-tog') Habits.toggle(h, ds);
-    else if (act === 'd-skip') Habits.setCompletion(h, ds, Habits.getCompletion(h, ds) === 'skipped' ? null : 'skipped');
-    else if (act === 'q-plus') Habits.tapQuant(h, ds);
-    else if (act === 'q-minus') { const c = Habits.getCompletion(h, ds); const v = typeof c === 'number' ? c : 0; Habits.setQuantValue(h, ds, Math.max(0, v - Habits.quantStep(h))); }
-    else if (act === 'q-reset') Habits.setQuantValue(h, ds, 0);
+  saveJournal() {
+    if (!State.detailHabitId) return;
+    const h = Habits.getById(State.detailHabitId);
+    if (!h) return;
+    const text = this.el('journalInput').value.trim();
+    const todayStr = DateUtils.todayStr();
+    if (!h.journals) h.journals = {};
+    if (text) h.journals[todayStr] = text;
+    else delete h.journals[todayStr];
     Storage.save();
-    Notifications.scheduleAll();
-    UI.render();
   },
+  openSettings() {
+    this.el('statHabitsCount').textContent = State.habits.length;
+    this.el('statTotalCompletions').textContent = Habits.totalCompletions().total;
+    document.querySelectorAll('.theme-option').forEach(opt => {
+      opt.classList.toggle('selected', opt.dataset.theme === Settings.data.theme);
+    });
+    this.el('soundToggle').classList.toggle('on', Settings.data.sound);
+    this.el('hapticToggle').classList.toggle('on', Settings.data.haptic);
+    this.el('settingsOverlay').classList.add('active');
+  },
+  closeSettings() { this.el('settingsOverlay').classList.remove('active'); },
+  showActionSheet(habitId, dateStr) {
+    State.pendingDayAction = { habitId, dateStr };
+    const h = Habits.getById(habitId); if (!h) return;
+    const status = Habits.getCompletion(h, dateStr);
+    const doneQ = h.hType === 'quant' && typeof status === 'number' && status >= h.target;
+    this.el('actionComplete').textContent = (status === 'completed' || doneQ) ? '✓ مكتمل (إلغاء)' : '✓ إكمال';
+    this.el('actionSkip').textContent = status === 'skipped' ? '⏭ يوم راحة (إلغاء)' : '⏭ تخطي اليوم (مجاني يومين كل 7 أيام)';
+    const sl = this.el('actionSlip'); if (sl) { sl.style.display = h.hType === 'negative' ? '' : 'none'; sl.textContent = status === 'slipped' ? '✗ زلّة (إلغاء)' : '✗ سجّل زلّة'; }
+    this.el('dayActionSheet').classList.add('active');
+  },
+  hideActionSheet() { this.el('dayActionSheet').classList.remove('active'); State.pendingDayAction = null; },
+  showSortMenu() {
+    const labels = { streak: 'حسب السلسلة', strength: 'حسب القوة', name: 'حسب الاسم', created: 'الأحدث' };
+    this.el('sortLabel').textContent = labels[State.sortMode];
+    document.querySelectorAll('.sort-option').forEach(opt => {
+      opt.classList.toggle('selected', opt.dataset.sort === State.sortMode);
+    });
+    this.el('sortMenu').classList.add('active');
+  },
+  hideSortMenu() { this.el('sortMenu').classList.remove('active'); }
+};
+
+
+/* ============================================================
+07 - الأحداث: ربط النقرات والضغط المطوّل ولوحة المفاتيح بالواجهة والمنطق
+============================================================ */
+const Events = {
   init() {
-    document.addEventListener('click', (e) => {
-      const nav = e.target.closest('.nav-item');
-      if (nav) { this.go(nav.dataset.tab); return; }
-      const b = e.target.closest('[data-act]'); if (!b || b.tagName === 'INPUT') return;
-      const act = b.dataset.act, id = b.dataset.id;
-      const D = Plan.data;
-      const course = () => D.courses.find(c => c.id === id);
-      switch (act) {
-        case 'n-tog': case 'n-ok': case 'n-slip': case 'q-plus': case 'q-minus': case 'q-reset': case 'd-slip': case 'd-ok': case 'd-tog': case 'd-skip':
-          this.habitAct(act, id, b.dataset.date); break;
-        case 'open-habit': VT.detail = id; UI.render(); window.scrollTo(0, 0); break;
-        case 'back': VT.detail = null; UI.render(); break;
-        case 'new-habit': UI.openForm(null); break;
-        case 'edit-habit': UI.openForm(id); break;
-        case 'del-habit': { const h = Habits.getById(id); if (h && confirm('حذف «' + h.name + '» نهائياً مع سجلها؟')) { Habits.delete(id); Storage.saveNow(); VT.detail = null; Notifications.scheduleAll(); UI.render(); } break; }
-        case 'goto-study': this.go('study'); break;
-        case 'task-tog': Plan.toggleTask(id); UI.render(); break;
-        case 'task-del': Plan.deleteTask(id); UI.render(); break;
-        case 'task-clear': Plan.clearDoneTasks(); UI.render(); break;
-        case 'study-done': { const c = course(); if (c && Plan.markNext(c)) { Feedback.haptic(30); } UI.render(); break; }
-        case 'study-undo': { const c = course(); if (c) Plan.undoLast(c); UI.render(); break; }
-        case 'course-open': VT.studyOpen = VT.studyOpen === id ? null : id; UI.render(); break;
-        case 'it-tog': { const c = course(); const it = c && c.items[+b.dataset.i]; if (it) { it.done = it.done ? null : Date.now(); Plan.save(); UI.render(); } break; }
-        case 'it-del': { const c = course(); if (c) { c.items.splice(+b.dataset.i, 1); Plan.save(); UI.render(); } break; }
-        case 'course-up': case 'course-down': { const i = D.courses.findIndex(c => c.id === id); const j = act === 'course-up' ? i - 1 : i + 1; if (i >= 0 && j >= 0 && j < D.courses.length) { [D.courses[i], D.courses[j]] = [D.courses[j], D.courses[i]]; Plan.save(); UI.render(); } break; }
-        case 'course-rename': { const c = course(); const n = c && prompt('اسم المادة', c.name); if (n && n.trim()) { c.name = n.trim().slice(0, 80); Plan.save(); UI.render(); } break; }
-        case 'course-del': { const c = course(); if (c && confirm('حذف «' + c.name + '» وكل محاضراتها؟')) { D.courses = D.courses.filter(x => x.id !== id); Plan.save(); UI.render(); } break; }
-        case 'course-add': { const n = prompt('اسم المادة'); if (n && n.trim()) { const c = { id: generateId(), name: n.trim().slice(0, 80), perWeek: 1, items: [] }; D.courses.push(c); VT.studyOpen = c.id; Plan.save(); UI.render(); } break; }
-        case 'f-set': UI.readForm(); formDraft[b.dataset.k] = b.dataset.v; UI.render(); break;
-        case 'f-day': { UI.readForm(); const v = +b.dataset.v; const a = formDraft.weeklyDays; formDraft.weeklyDays = a.includes(v) ? a.filter(x => x !== v) : a.concat(v).sort(); UI.render(); break; }
-        case 'f-cancel': VT.form = null; formDraft = null; UI.render(); break;
-      }
-    });
-    document.addEventListener('change', (e) => {
-      const t = e.target;
-      if (t.id === 'examDate' && /^\d{4}-\d{2}-\d{2}$/.test(t.value)) { Plan.data.examDate = t.value; Plan.save(); }
-      if (t.dataset && t.dataset.act === 'perweek') { const c = Plan.data.courses.find(x => x.id === t.dataset.id); if (c) { c.perWeek = Math.max(0, Math.min(14, parseInt(t.value, 10) || 0)); Plan.save(); } }
-    });
-    document.addEventListener('submit', (e) => {
-      const f = e.target.closest('form[data-form]'); if (!f) return;
-      e.preventDefault();
-      const kind = f.dataset.form;
-      const inp = f.querySelector('input');
-      if (kind === 'task') { Plan.addTask(inp.value); UI.render(); const n = $id('taskInput'); if (n) n.focus(); }
-      else if (kind === 'item') { const c = Plan.data.courses.find(x => x.id === f.dataset.id); const v = inp.value.trim(); if (c && v) { c.items.push({ t: v.slice(0, 120), done: null }); Plan.save(); UI.render(); } }
-      else if (kind === 'bulk') { const c = Plan.data.courses.find(x => x.id === f.dataset.id); const n = Math.max(0, Math.min(60, parseInt(inp.value, 10) || 0)); if (c && n) { const base = c.items.length; for (let i = 1; i <= n; i++) c.items.push({ t: 'المحاضرة ' + (base + i), done: null }); Plan.save(); UI.render(); } }
-      else if (kind === 'habit') {
-        UI.readForm();
-        const fd = formDraft;
-        if (!fd.name.trim()) { UI.toast('اكتب اسم العادة', 'error'); return; }
-        const data = { name: fd.name, color: fd.color, hType: fd.hType, target: fd.hType === 'quant' ? fd.target : 1, unit: fd.hType === 'quant' ? fd.unit : '', reminder: fd.reminder, scheduleType: fd.scheduleType, weeklyDays: fd.weeklyDays.length ? fd.weeklyDays : [0, 1, 2, 3, 4, 5, 6], frequency: fd.frequency, stack: '' };
-        if (fd.id) Habits.update(fd.id, data); else Habits.create(data);
-        Storage.saveNow(); Notifications.scheduleAll();
-        VT.form = null; formDraft = null; UI.render();
-        if (!fd.id && fd.reminder) Notifications.requestPermission().then(ok => { if (ok) Notifications.scheduleAll(); });
-      }
-    });
-    // الإعدادات
-    $id('themeRow').addEventListener('click', (e) => { const o = e.target.closest('.theme-option'); if (!o) return; Settings.data.theme = o.dataset.theme; Settings.save(); Settings.apply(); UI.renderSettings(); });
-    $id('soundToggle').addEventListener('click', () => { Settings.data.sound = !Settings.data.sound; Settings.save(); UI.renderSettings(); });
-    $id('hapticToggle').addEventListener('click', () => { Settings.data.haptic = !Settings.data.haptic; Settings.save(); UI.renderSettings(); });
-    $id('exportRow').addEventListener('click', () => Storage.exportJSON());
-    $id('exportCsvRow').addEventListener('click', () => Storage.exportCSV());
-    $id('importRow').addEventListener('click', () => $id('importFile').click());
-    $id('importLoopRow').addEventListener('click', () => $id('importLoopFile').click());
-    $id('importFile').addEventListener('change', (e) => {
-      const file = e.target.files[0]; if (!file) return;
-      if (!confirm('الاستيراد سيستبدل كل بياناتك الحالية. سنحفظ نسخة احتياطية منها تلقائياً قبل الاستبدال. متابعة؟')) { e.target.value = ''; return; }
-      Storage.importJSON(file, (ok) => {
-        if (ok) { Notifications.scheduleAll(); UI.toast('تم الاستيراد ✓ (بياناتك السابقة محفوظة كنسخة احتياطية)', 'success'); VT.tab = 'today'; UI.render(); }
-        else UI.toast('فشل الاستيراد، تأكد من صحة الملف', 'error');
-        e.target.value = '';
-      });
-    });
-    $id('importLoopFile').addEventListener('change', (e) => {
-      const file = e.target.files[0]; if (!file) return;
-      if (!confirm('سنضيف عادات الملف إلى عاداتك الحالية (لن نحذف شيئاً). سنحفظ نسخة احتياطية قبل الإضافة. متابعة؟')) { e.target.value = ''; return; }
-      Storage.importLoopDB(file, (ok, count) => {
-        if (ok) { Notifications.scheduleAll(); UI.toast('تم استيراد ' + count + ' عادة ✓', 'success'); VT.tab = 'today'; UI.render(); }
-        else UI.toast('تعذّر الاستيراد، تأكد أن الملف JSON أو CSV مُصدَّر من تطبيق Loop', 'error');
-        e.target.value = '';
-      });
-    });
-    $id('restoreLocalRow').addEventListener('click', () => {
+    this.on('click', '#fabBtn', () => UI.openEditor(null));
+    this.on('click', '#settingsBtn', () => UI.openSettings());
+    this.on('click', '#settingsClose', () => UI.closeSettings());
+    this.on('click', '#exportRow', () => { Storage.exportJSON(); UI.toast('تم تصدير JSON ✓', 'success'); });
+    this.on('click', '#exportCsvRow', () => { Storage.exportCSV(); UI.toast('تم تصدير CSV ✓', 'success'); });
+    this.on('click', '#importRow', () => this.el('importFile').click());
+    this.on('click', '#restoreLocalRow', () => {
       const bak = localStorage.getItem(BACKUP_KEY);
       if (!bak) { UI.toast('ما في نسخة احتياطية محلية', 'error'); return; }
-      let n = 0;
-      try { n = (JSON.parse(bak).habits || []).length; } catch (err) { UI.toast('النسخة الاحتياطية تالفة', 'error'); return; }
+      let n = 0, when = '';
+      try { const p = JSON.parse(bak); n = (p.habits || []).length; } catch (err) { UI.toast('النسخة الاحتياطية تالفة', 'error'); return; }
       if (!confirm('استرجاع النسخة الاحتياطية المحلية (' + n + ' عادة)؟ بياناتك الحالية ستُحفظ مكانها كنسخة احتياطية.')) return;
       const cur = localStorage.getItem(STORAGE_KEY);
       try {
         localStorage.setItem(STORAGE_KEY, bak);
         if (cur !== null) localStorage.setItem(BACKUP_KEY, cur);
-        Storage._locked = false; Storage.load(); Notifications.scheduleAll(); VT.tab = 'today'; UI.render();
+        Storage._locked = false; Storage.load(); Notifications.scheduleAll(); UI.render(); UI.closeSettings();
         UI.toast('تم استرجاع النسخة الاحتياطية ✓', 'success');
       } catch (err) { UI.toast('تعذّر الاسترجاع', 'error'); }
+    });
+    this.on('click', '#importLoopRow', () => this.el('importLoopFile').click());
+    this.on('change', '#importFile', (e) => {
+      const file = e.target.files[0]; if (!file) return;
+      if (!confirm('الاستيراد سيستبدل كل بياناتك الحالية. سنحفظ نسخة احتياطية منها تلقائياً قبل الاستبدال. متابعة؟')) { e.target.value = ''; return; }
+      Storage.importJSON(file, (ok) => {
+        if (ok) { Notifications.scheduleAll(); UI.toast('تم الاستيراد بنجاح ✓ (بياناتك السابقة محفوظة كنسخة احتياطية)', 'success'); UI.render(); UI.closeSettings(); }
+        else { UI.toast('فشل الاستيراد — تأكد من صحة الملف', 'error'); }
+        e.target.value = '';
+      });
+    });
+    this.on('change', '#importLoopFile', (e) => {
+      const file = e.target.files[0]; if (!file) return;
+      if (!confirm('سنضيف عادات الملف إلى عاداتك الحالية (لن نحذف شيئاً). سنحفظ نسخة احتياطية قبل الإضافة. متابعة؟')) { e.target.value = ''; return; }
+      Storage.importLoopDB(file, (ok, count) => {
+        if (ok) { Notifications.scheduleAll(); UI.toast(`تم استيراد ${count} عادة ✓`, 'success'); UI.render(); UI.closeSettings(); }
+        else { UI.toast('تعذّر الاستيراد — تأكد أن الملف JSON أو CSV مُصدَّر من تطبيق Loop', 'error'); }
+        e.target.value = '';
+      });
+    });
+    this.on('click', '.theme-option', (e) => {
+      Settings.data.theme = e.target.closest('.theme-option').dataset.theme;
+      Settings.save(); Settings.apply();
+      document.querySelectorAll('.theme-option').forEach(o => o.classList.toggle('selected', o.dataset.theme === Settings.data.theme));
+    });
+    this.on('click', '#soundToggle', () => {
+      Settings.data.sound = !Settings.data.sound;
+      Settings.save();
+      UI.el('soundToggle').classList.toggle('on', Settings.data.sound);
+    });
+    this.on('click', '#hapticToggle', () => {
+      Settings.data.haptic = !Settings.data.haptic;
+      Settings.save();
+      UI.el('hapticToggle').classList.toggle('on', Settings.data.haptic);
+      if (Settings.data.haptic) Feedback.haptic(30);
+    });
+    this.on('click', '#editorCancel', () => UI.closeEditor());
+    this.on('click', '#editorSave', () => UI.saveEditor());
+    this.on('click', '#editorDelete', () => {
+      if (State.editingHabitId && confirm('هل أنت متأكد من حذف هذه العادة؟ سيتم حفظها مؤقتاً ويمكنك التراجع خلال 5 ثوانٍ.')) {
+        const deletedHabit = Habits.getById(State.editingHabitId);
+        Habits.delete(State.editingHabitId);
+        Notifications.scheduleAll();
+        UI.closeEditor(); UI.render();
+        UI.toastWithAction('تم حذف العادة', 'تراجع', () => {
+          if (deletedHabit) {
+            State.habits.push(deletedHabit);
+            Habits._invalidateCache();
+            Storage.save();
+            Notifications.scheduleAll();
+            UI.render();
+            UI.toast('تم استرجاع العادة ✓', 'success');
+          }
+        });
+      }
+    });
+    this.on('input', '#habitNameInput', (e) => { State.formDraft.name = e.target.value; });
+    this.on('input', '#unitInput', (e) => { State.formDraft.unit = e.target.value; });
+    this.on('input', '#stackInput', (e) => { State.formDraft.stack = e.target.value; });
+    this.on('change', '#reminderInput', (e) => { State.formDraft.reminder = e.target.value; if (e.target.value) Notifications.requestPermission().then(ok => { if (ok) Notifications.scheduleAll(); }); });
+    this.on('click', '#colorGrid .color-swatch', (e) => { State.formDraft.color = e.target.dataset.color; UI.renderEditor(); });
+    this.on('click', '#habitTypeSegmented .segmented-btn', (e) => { State.formDraft.hType = e.target.dataset.htype; UI.renderEditor(); });
+    this.on('click', '#scheduleSegmented .segmented-btn', (e) => { State.formDraft.scheduleType = e.target.dataset.type; UI.renderEditor(); });
+    this.on('click', '#weekdayGrid .weekday-btn', (e) => {
+      const day = parseInt(e.target.dataset.day, 10);
+      const arr = State.formDraft.weeklyDays;
+      const idx = arr.indexOf(day);
+      if (idx >= 0) arr.splice(idx, 1); else arr.push(day);
+      arr.sort(); UI.renderEditor();
+    });
+    this.on('click', '#freqMinus', () => { if (State.formDraft.frequency > 1) { State.formDraft.frequency--; UI.renderEditor(); } });
+    this.on('click', '#freqPlus', () => { if (State.formDraft.frequency < 7) { State.formDraft.frequency++; UI.renderEditor(); } });
+    this.on('click', '#targetMinus', () => { if (State.formDraft.target > 1) { State.formDraft.target--; UI.renderEditor(); } });
+    this.on('click', '#targetPlus', () => { if (State.formDraft.target < 999) { State.formDraft.target++; UI.renderEditor(); } });
+    this.on('click', '#detailClose', () => { UI.saveJournal(); UI.closeDetail(); });
+    this.on('click', '#detailEdit', () => {
+      if (State.detailHabitId) {
+        UI.saveJournal();
+        UI.el('detailOverlay').classList.remove('active');
+        const id = State.detailHabitId;
+        State.detailHabitId = null;
+        setTimeout(() => UI.openEditor(id), 200);
+      }
+    });
+    this.on('click', '#shareStreakBtn', () => {
+      if (State.detailHabitId) {
+        UI.saveJournal();
+        const h = Habits.getById(State.detailHabitId);
+        ShareImage.share(h);
+      }
+    });
+    this.on('click', '#actionComplete', () => this.handleAction('completed'));
+    this.on('click', '#actionSkip', () => this.handleAction('skipped'));
+    this.on('click', '#actionSlip', () => this.handleAction('slipped'));
+    this.on('click', '#actionClear', () => this.handleAction(null));
+    this.on('click', '#actionCancel', () => UI.hideActionSheet());
+    this.on('click', '.filter-chip', (e) => {
+      State.activeFilter = e.target.closest('.filter-chip').dataset.filter;
+      window.scrollTo(0, 0);
+      UI.render();
+    });
+    this.on('click', '#sortBtn', () => UI.showSortMenu());
+    this.on('click', '.sort-option', (e) => {
+      State.sortMode = e.target.closest('.sort-option').dataset.sort;
+      UI.hideSortMenu(); UI.render();
+    });
+    this.on('click', '.nav-item', (e) => {
+      State.currentView = e.target.closest('.nav-item').dataset.view;
+      UI.renderView();
+      UI.renderHeader();
+    });
+    const list = UI.el('habitList');
+    this.attachLongPress(list, '[data-action="toggle-day"]', (cell) => {
+      UI.showActionSheet(cell.dataset.habitId, cell.dataset.date);
+    });
+    document.querySelectorAll('.modal-overlay').forEach(overlay => {
+      overlay.addEventListener('click', (e) => {
+        if (e.target === overlay) {
+          if (overlay.id === 'detailOverlay') UI.saveJournal();
+          overlay.classList.remove('active');
+          if (overlay.id === 'detailOverlay') { State.detailHabitId = null; UI.render(); }
+          else if (overlay.id === 'editorOverlay') { State.editingHabitId = null; }
+        }
+      });
+    });
+    document.addEventListener('click', (e) => {
+      const menu = UI.el('sortMenu');
+      if (menu.classList.contains('active') && !menu.contains(e.target) && !e.target.closest('#sortBtn')) UI.hideSortMenu();
+      const sheet = UI.el('dayActionSheet');
+      if (sheet.classList.contains('active') && !sheet.contains(e.target) && !e.target.closest('[data-action="toggle-day"]')) UI.hideActionSheet();
+    }, true);
+    // تفويض النقر الرئيسي
+    document.addEventListener('click', (e) => {
+      const dayCell = e.target.closest('[data-action="toggle-day"]');
+      if (dayCell) {
+        const habitId = dayCell.dataset.habitId;
+        const dateStr = dayCell.dataset.date;
+        const habit = Habits.getById(habitId); if (!habit) return;
+        const date = DateUtils.parse(dateStr);
+        if (date > new Date() && !DateUtils.isToday(date)) { UI.toast('لا يمكن تفعيل يوم مستقبلي', 'error'); return; }
+        if (habit.hType === 'quant') { if (Habits.tapQuant(habit, dateStr)) { Feedback.haptic(10); } UI.render(); return; }
+        Habits.toggle(habit, dateStr);
+        const wasCompleted = Habits.isCompletedToday(habit) && DateUtils.isToday(date);
+        if (wasCompleted) { Feedback.haptic(15); Feedback.playSound('complete'); }
+        else { Feedback.haptic(8); Feedback.playSound('undo'); }
+        UI.render();
+        return;
+      }
+      const focusToggle = e.target.closest('[data-action="focus-toggle"]');
+      if (focusToggle) {
+        const habit = Habits.getById(focusToggle.dataset.habitId);
+        if (habit) {
+          Habits.toggle(habit, DateUtils.todayStr());
+          const done = Habits.isCompletedToday(habit);
+          if (done) { Feedback.haptic(15); Feedback.playSound('complete'); }
+          else { Feedback.haptic(8); Feedback.playSound('undo'); }
+          UI.renderView(); UI.renderHeader();
+        }
+        return;
+      }
+      const quantInc = e.target.closest('[data-action="quant-inc"]');
+      if (quantInc) {
+        const habit = Habits.getById(quantInc.dataset.habitId);
+        if (habit) {
+          const todayStr = DateUtils.todayStr();
+          const cur = Habits.getCompletion(habit, todayStr);
+          const v = typeof cur === 'number' ? cur : 0;
+          const wasDone = v >= habit.target;
+          Habits.setQuantValue(habit, todayStr, v + 1);
+          if (!wasDone && v + 1 >= habit.target) { Feedback.haptic(15); Feedback.playSound('complete'); Feedback.celebrate(); }
+          else { Feedback.haptic(8); }
+          UI.renderView(); UI.renderHeader();
+        }
+        return;
+      }
+      const quantDec = e.target.closest('[data-action="quant-dec"]');
+      if (quantDec) {
+        const habit = Habits.getById(quantDec.dataset.habitId);
+        if (habit) {
+          const todayStr = DateUtils.todayStr();
+          const cur = Habits.getCompletion(habit, todayStr);
+          const v = typeof cur === 'number' ? cur : 0;
+          Habits.setQuantValue(habit, todayStr, Math.max(0, v - 1));
+          Feedback.haptic(8);
+          UI.renderView(); UI.renderHeader();
+        }
+        return;
+      }
+      const detailTrigger = e.target.closest('[data-action="open-detail"]');
+      if (detailTrigger) { UI.openDetail(detailTrigger.dataset.habitId); return; }
+      const statusBtn = e.target.closest('[data-action="set-status"]');
+      if (statusBtn) {
+        const habitId = statusBtn.dataset.habitId;
+        const dateStr = statusBtn.dataset.date;
+        const newStatus = statusBtn.dataset.status;
+        const habit = Habits.getById(habitId); if (!habit) return;
+        const current = Habits.getCompletion(habit, dateStr);
+        // إصلاح: العادات الكمية تُخزَّن رقمًا وليس نص 'completed'
+        // (تخزين النص كان يكسر شرط الإكمال وحساب القوة والسلسلة)
+        if (habit.hType === 'quant' && newStatus === 'completed') {
+          const done = typeof current === 'number' && current >= habit.target;
+          Habits.setQuantValue(habit, dateStr, done ? 0 : habit.target);
+        } else {
+          Habits.setCompletion(habit, dateStr, current === newStatus ? null : newStatus);
+        }
+        Feedback.haptic(15);
+        UI.openDetail(habitId);
+        return;
+      }
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.target.matches('input, textarea')) return;
+      if ((e.metaKey || e.ctrlKey) && e.key === 'n') { e.preventDefault(); UI.openEditor(null); }
+      if (e.key === 'Escape') {
+        const anyOpen = document.querySelector('.modal-overlay.active');
+        // إصلاح: حفظ الملاحظة قبل الإغلاق بـ Escape وإعادة ضبط الحالة
+        if (UI.el('detailOverlay').classList.contains('active')) UI.saveJournal();
+        document.querySelectorAll('.modal-overlay.active').forEach(m => m.classList.remove('active'));
+        State.detailHabitId = null; State.editingHabitId = null;
+        UI.hideSortMenu(); UI.hideActionSheet();
+        if (anyOpen) UI.render();
+      }
+    });
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) UI.render(); });
+  },
+  on(type, selector, handler) {
+    document.addEventListener(type, (e) => {
+      const el = e.target.closest(selector);
+      if (el) handler.call(el, e);
+    });
+  },
+  el(id) { return document.getElementById(id); },
+  handleAction(status) {
+    if (!State.pendingDayAction) return;
+    const { habitId, dateStr } = State.pendingDayAction;
+    const habit = Habits.getById(habitId); if (!habit) return;
+    const date = DateUtils.parse(dateStr);
+    if (date > new Date() && !DateUtils.isToday(date)) { UI.toast('لا يمكن تعديل يوم مستقبلي', 'error'); UI.hideActionSheet(); return; }
+    const current = Habits.getCompletion(habit, dateStr);
+    // إصلاح: نفس حماية العادات الكمية في قائمة إجراءات اليوم
+    if (habit.hType === 'quant' && status === 'completed') {
+      const done = typeof current === 'number' && current >= habit.target;
+      Habits.setQuantValue(habit, dateStr, done ? 0 : habit.target);
+    } else {
+      Habits.setCompletion(habit, dateStr, current === status ? null : status);
+    }
+    Feedback.haptic(15);
+    UI.hideActionSheet(); UI.render();
+  },
+  attachLongPress(container, selector, callback) {
+    let timer = null, triggered = false, startX = 0, startY = 0;
+    const start = (e) => {
+      const target = e.target.closest(selector); if (!target) return;
+      triggered = false;
+      const touch = e.touches ? e.touches[0] : e;
+      startX = touch.clientX; startY = touch.clientY;
+      timer = setTimeout(() => {
+        triggered = true;
+        if (navigator.vibrate) { try { navigator.vibrate(20); } catch(err) {} }
+        callback(target);
+      }, 450);
+    };
+    const move = (e) => {
+      if (!timer) return;
+      const touch = e.touches ? e.touches[0] : e;
+      if (Math.abs(touch.clientX - startX) > 10 || Math.abs(touch.clientY - startY) > 10) { clearTimeout(timer); timer = null; }
+    };
+    const end = (e) => {
+      if (timer) { clearTimeout(timer); timer = null; }
+      if (triggered) { e.preventDefault(); e.stopPropagation(); triggered = false; }
+    };
+    container.addEventListener('touchstart', start, { passive: true });
+    container.addEventListener('touchmove', move, { passive: true });
+    container.addEventListener('touchend', end);
+    container.addEventListener('touchcancel', end);
+    container.addEventListener('contextmenu', (e) => {
+      const target = e.target.closest(selector);
+      if (target) { e.preventDefault(); callback(target); }
     });
   }
 };
 
-/* ============ الإقلاع ============ */
-window.addEventListener('DOMContentLoaded', function () {
-  document.querySelectorAll('.nav-item').forEach(n => { n.innerHTML = ICON[n.dataset.tab] + '<span>' + n.dataset.label + '</span>'; });
-  Settings.load(); Settings.apply();
-  Storage.load();
-  Plan.load();
-  Events.init();
-  UI.render();
-  Notifications.scheduleAll();
-  const ld = $id('boot'); if (ld) ld.remove();
-});
-window.addEventListener('beforeunload', () => { Storage.saveNow(); Plan.saveNow(); });
-document.addEventListener('visibilitychange', () => { if (document.hidden) { Storage.saveNow(); Plan.saveNow(); } else { UI.render(); } });
-(function () { let day = DateUtils.todayStr(); setInterval(() => { const n = DateUtils.todayStr(); if (n !== day) { day = n; try { UI.render(); Notifications.scheduleAll(); } catch (e) {} } }, 30000); })();
+// حفظ فوري عند إخفاء/إغلاق الصفحة (حماية من فقدان البيانات مع الحفظ المؤجل)
+
+/* ============================================================
+08 - الإقلاع: الحفظ عند الإغلاق، تغيّر اليوم، رسائل عامل الخدمة، تسجيل PWA
+============================================================ */
+window.addEventListener('beforeunload', () => Storage.saveNow());
+document.addEventListener('visibilitychange', () => { if (document.hidden) Storage.saveNow(); });
+// يكشف الأجزاء التي تحتاجها وحدة المزامنة (sync.js) فقط
+(function(){ let day = DateUtils.todayStr(); const chk = () => { const n = DateUtils.todayStr(); if (n !== day) { day = n; try { UI.render(); Notifications.scheduleAll(); } catch (e) {} } }; setInterval(chk, 30000); document.addEventListener('visibilitychange', chk); })();
 if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', (ev) => {
   if (ev.data && ev.data.type === 'push-resubscribe' && window.HabitsPush) { try { window.HabitsPush.sync().catch(() => {}); } catch (e) {} }
   if (ev.data && ev.data.type === 'sw-updated') UI.toast('تم تحديث التطبيق. أعد فتحه لتفعيل التحديث', 'info');
 });
 document.addEventListener('DOMContentLoaded', () => {
-  const el = $id('offlineState'); if (!el) return;
-  const upd = async () => { let ok = false; try { const r = await navigator.serviceWorker.getRegistration(); ok = !!(r && r.active) && !!(await caches.keys()).length; } catch (e) {} el.textContent = ok ? 'جاهز ✓' : 'غير جاهز بعد'; };
+  const el = document.getElementById('offlineState'); if (!el) return;
+  const upd = async () => { let ok = false; try { const r = await navigator.serviceWorker.getRegistration(); ok = !!(r && r.active) && !!(await caches.keys()).length; } catch (e) {} el.textContent = ok ? 'مُفعّل' : 'غير مفعّل'; };
   upd(); setTimeout(upd, 3000);
 });
-if ('serviceWorker' in navigator) window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {}); });
-window.HabitsApp = { State, Storage, UI, Notifications, Habits, DateUtils, Plan, STORAGE_KEY, BACKUP_KEY, SCHEMA_VERSION };
+window.HabitsApp = { State, Storage, UI, Notifications, Habits, DateUtils, STORAGE_KEY, BACKUP_KEY, SCHEMA_VERSION };
+
+/* DOMContentLoaded: التهيئة الأولى */
+window.addEventListener('DOMContentLoaded', function() {
+  const loadingEl = document.getElementById('app-loading');
+  if (loadingEl) {
+    loadingEl.style.opacity = '0';
+    loadingEl.style.transition = 'opacity 0.3s ease';
+    setTimeout(() => loadingEl.remove(), 300);
+  }
+  Settings.load();
+  Settings.apply();
+  Storage.load();
+  Events.init();
+  (function(){ const hd=document.querySelector('.header'); if(!hd) return; const set=()=>document.documentElement.style.setProperty('--header-h', Math.ceil(hd.getBoundingClientRect().height)+8+'px'); set(); if (window.ResizeObserver) new ResizeObserver(set).observe(hd); window.addEventListener('resize', set); })();
+  UI.render();
+  Notifications.scheduleAll();
+  if ('Notification' in window && Notification.permission === 'default' && State.habits.some(h => h.reminder)) {
+    setTimeout(() => {
+      Notification.requestPermission().then(permission => {
+        // إصلاح: إعادة جدولة التذكيرات بعد منح الإذن مباشرة
+        if (permission === 'granted') Notifications.scheduleAll();
+      }).catch(() => {});
+    }, 3000);
+  }
+});
+// حالات الضغط والاختيار للقراءة بالتقنيات المساعدة: تُحدَّث بعد كل نقرة
+function syncAria() {
+  document.querySelectorAll('.filter-chip, .segmented-btn, .theme-option, .weekday-btn, .color-swatch, .sort-option').forEach(el => {
+    const on = el.classList.contains('active') || el.classList.contains('selected');
+    el.setAttribute('aria-pressed', on ? 'true' : 'false');
+  });
+  ['soundToggle', 'hapticToggle'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.setAttribute('aria-checked', el.classList.contains('on') ? 'true' : 'false');
+  });
+  document.querySelectorAll('.nav-item').forEach(el => {
+    el.setAttribute('aria-selected', el.classList.contains('active') ? 'true' : 'false');
+  });
+}
+document.addEventListener('click', () => setTimeout(syncAria, 0));
+syncAria();
+
+// تسجيل عامل الخدمة للعمل دون إنترنت (PWA)
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
+  });
+}
+
 })();
