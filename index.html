@@ -299,6 +299,10 @@
     <div class="settings-row"><div class="settings-row-left"><div class="settings-icon" style="background:rgba(0,122,255,0.12); color:var(--blue);">🔑</div><span class="settings-row-label">مفتاح المزامنة</span></div></div>
     <div class="settings-row"><span class="settings-row-value" id="syncKeyShown" dir="ltr" style="word-break:break-all;font-size:12px;user-select:all;">—</span></div>
     <div class="settings-row" id="syncGenRow"><div class="settings-row-left"><div class="settings-icon" style="background:rgba(52,199,89,0.12); color:var(--green);">＋</div><span class="settings-row-label">إنشاء مفتاح جديد</span></div><span class="settings-row-arrow">›</span></div>
+    <div class="settings-row" id="syncShareRow"><div class="settings-row-left"><div class="settings-icon" style="background:rgba(0,122,255,0.12); color:var(--blue);">🔗</div><span class="settings-row-label">مشاركة رابط الإعداد</span></div><span class="settings-row-arrow">›</span></div>
+    <div class="settings-row" id="syncQrRow"><div class="settings-row-left"><div class="settings-icon" style="background:rgba(52,199,89,0.12); color:var(--green);">▦</div><span class="settings-row-label">عرض رمز QR</span></div><span class="settings-row-arrow">›</span></div>
+    <div id="syncQrBox" style="display:none;text-align:center;padding:12px 0"></div>
+    <div class="settings-row" id="syncPasteRow"><div class="settings-row-left"><div class="settings-icon" style="background:rgba(88,86,214,0.12); color:var(--indigo);">📥</div><span class="settings-row-label">لصق رابط أو مفتاح</span></div><span class="settings-row-arrow">›</span></div>
     <div class="settings-row" id="syncEnterRow"><div class="settings-row-left"><div class="settings-icon" style="background:rgba(88,86,214,0.12); color:var(--indigo);">⌨</div><span class="settings-row-label">إدخال مفتاح من جهاز آخر</span></div><span class="settings-row-arrow">›</span></div>
     <div class="settings-row" id="syncCopyRow"><div class="settings-row-left"><div class="settings-icon" style="background:rgba(255,149,0,0.12); color:var(--orange);">⧉</div><span class="settings-row-label">نسخ المفتاح</span></div><span class="settings-row-arrow">›</span></div>
     <div class="settings-row" id="syncBackupRow"><div class="settings-row-left"><div class="settings-icon" style="background:rgba(0,122,255,0.12); color:var(--blue);">↑</div><span class="settings-row-label">نسخ للسحابة الآن</span></div><span class="settings-row-arrow">›</span></div>
@@ -341,6 +345,7 @@
 </div>
 
 <script src="app.js"></script>
+<script src="qr.js"></script>
 <script src="sync.js"></script>
 </body>
 </html>
