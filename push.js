@@ -47,7 +47,7 @@ const Push = {
     try {
       step = 'key'; this.ensureKey();
       step = 'sw'; const reg = await navigator.serviceWorker.ready;
-      step = 'vapid'; const pr = await fetch(this.BASE + '/vapid-public'); const pk = await pr.json();
+      step = 'vapid'; const pk = { key: this.VAPID_PUB };
       step = 'subscribe'; let sub = await reg.pushManager.getSubscription();
       if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: this.b64(pk.key || pk.publicKey) });
       step = 'save'; localStorage.setItem(this.FLAG, '1');
@@ -73,7 +73,8 @@ const Push = {
     try { await this.sync(); await this.call('POST', '/push/test', {}); UI.toast('أُرسل تنبيه تجريبي، انتظر ثواني', 'success'); }
     catch (e) { UI.toast('فشل الإرسال التجريبي', 'error'); }
   },
-  BUILD: 'v10',
+  BUILD: 'v11',
+  VAPID_PUB: 'BKQ-d2b4ohncPAULPUy4r-VBYpNE-qiOSYMpyqVB4P1Vf5O7hrR3fi_6DRt7lpCSDdtRNPYW9gTJheL6DBXQR_I',
   render() {
     const el = document.getElementById('pushState'); if (!el) return;
     const st = this.active() ? 'مفعّلة' : (this.isIOS() && !this.standalone() ? 'تحتاج الشاشة الرئيسية' : 'غير مفعّلة');
