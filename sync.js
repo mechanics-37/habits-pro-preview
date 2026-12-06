@@ -1,4 +1,5 @@
 /* عاداتي برو — مزامنة ونسخ احتياطي سحابي (Cloudflare Worker + D1) */
+const { State, Storage, UI, Notifications, STORAGE_KEY, BACKUP_KEY, SCHEMA_VERSION } = window.HabitsApp;
 const Sync = {
   URL: 'https://habits-pro-sync.mohamedawadnv.workers.dev/sync',
   KEY_STORE: 'loopHabitTracker.sync',
