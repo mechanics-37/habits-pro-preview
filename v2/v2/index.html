@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="عاداتي برو">
+<meta name="theme-color" content="#F4F5F7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0B0B0E" media="(prefers-color-scheme: dark)">
+<title>عاداتي برو</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' blob: https://habits-pro-sync.mohamedawadnv.workers.dev;">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="stylesheet" href="app.css?b=20">
+</head>
+<body>
+<div id="boot">…</div>
+<div id="app">
+  <main id="view"></main>
+  <div class="tab-static" id="settingsPane" hidden>
+    <header class="top"><h1>الإعدادات</h1></header>
+    <div class="sgroup">
+      <div class="stitle">المظهر</div>
+      <div class="srow no-click" id="themeRow"><span class="sl">الثيم</span><div class="seg inline"><button type="button" class="theme-option" data-theme="auto">تلقائي</button><button type="button" class="theme-option" data-theme="light">فاتح</button><button type="button" class="theme-option" data-theme="dark">داكن</button></div></div>
+      <div class="srow no-click"><span class="sl">الصوت</span><button type="button" class="toggle" id="soundToggle" role="switch" aria-label="الصوت"><i></i></button></div>
+      <div class="srow no-click"><span class="sl">الاهتزاز</span><button type="button" class="toggle" id="hapticToggle" role="switch" aria-label="الاهتزاز"><i></i></button></div>
+    </div>
+    <div class="sgroup">
+      <div class="stitle">بياناتك</div>
+      <div class="srow" id="exportRow" role="button" tabindex="0"><span class="sl">تصدير نسخة (JSON)</span><span class="sv">›</span></div>
+      <div class="srow" id="importRow" role="button" tabindex="0"><span class="sl">استيراد من ملف (JSON)</span><span class="sv">›</span></div>
+      <div class="srow" id="restoreLocalRow" role="button" tabindex="0"><span class="sl">استرجاع النسخة الاحتياطية المحلية</span><span class="sv">›</span></div>
+      <div class="srow" id="exportCsvRow" role="button" tabindex="0"><span class="sl">تصدير الجدول (CSV)</span><span class="sv">›</span></div>
+      <div class="srow" id="importLoopRow" role="button" tabindex="0"><span class="sl">استيراد من تطبيق Loop</span><span class="sv">›</span></div>
+      <input type="file" id="importFile" accept=".json,application/json" style="display:none">
+      <input type="file" id="importLoopFile" accept=".json,.csv" style="display:none">
+    </div>
+    <div class="sgroup">
+      <div class="stitle">التذكيرات الخلفية (Push)</div>
+      <div class="srow no-click"><span class="sl">الحالة</span><span class="sv" id="pushState">—</span></div>
+      <div class="srow" id="pushEnableRow" role="button" tabindex="0"><span class="sl">تفعيل التذكيرات</span><span class="sv">›</span></div>
+      <div class="srow" id="pushTestRow" role="button" tabindex="0"><span class="sl">إرسال تنبيه تجريبي</span><span class="sv">›</span></div>
+      <div class="srow" id="pushDisableRow" role="button" tabindex="0"><span class="sl">إيقاف التذكيرات</span><span class="sv">›</span></div>
+    </div>
+    <div class="sgroup">
+      <div class="stitle">المزامنة والنسخ السحابي</div>
+      <div class="srow no-click key"><span class="sv" id="syncKeyShown" dir="ltr">—</span></div>
+      <div class="srow" id="syncGenRow" role="button" tabindex="0"><span class="sl">إنشاء مفتاح جديد</span><span class="sv">›</span></div>
+      <div class="srow" id="syncShareRow" role="button" tabindex="0"><span class="sl">مشاركة رابط الإعداد</span><span class="sv">›</span></div>
+      <div class="srow" id="syncQrRow" role="button" tabindex="0"><span class="sl">عرض رمز QR</span><span class="sv">›</span></div>
+      <div id="syncQrBox" style="display:none;text-align:center;padding:12px 0"></div>
+      <div class="srow" id="syncPasteRow" role="button" tabindex="0"><span class="sl">لصق رابط أو مفتاح</span><span class="sv">›</span></div>
+      <div class="srow" id="syncEnterRow" role="button" tabindex="0"><span class="sl">إدخال مفتاح يدوياً</span><span class="sv">›</span></div>
+      <div class="srow" id="syncCopyRow" role="button" tabindex="0"><span class="sl">نسخ المفتاح</span><span class="sv">›</span></div>
+      <div class="srow" id="syncBackupRow" role="button" tabindex="0"><span class="sl">نسخ للسحابة الآن</span><span class="sv">›</span></div>
+      <div class="srow" id="syncRestoreRow" role="button" tabindex="0"><span class="sl">استعادة من السحابة</span><span class="sv">›</span></div>
+      <div class="srow no-click"><span class="sl">آخر نسخ</span><span class="sv" id="syncLast">—</span></div>
+    </div>
+    <div class="sgroup">
+      <div class="stitle">حول</div>
+      <div class="srow no-click"><span class="sl">عدد العادات</span><span class="sv" id="statHabitsCount">0</span></div>
+      <div class="srow no-click"><span class="sl">عاداتي برو</span><span class="sv" id="aboutBuild">—</span></div>
+      <div class="srow no-click"><span class="sl">يعمل بدون إنترنت</span><span class="sv" id="offlineState">…</span></div>
+    </div>
+  </div>
+  <nav class="nav" aria-label="التنقل">
+    <button class="nav-item active" data-tab="today" data-label="اليوم"></button>
+    <button class="nav-item" data-tab="habits" data-label="العادات"></button>
+    <button class="nav-item" data-tab="study" data-label="الدراسة"></button>
+    <button class="nav-item" data-tab="settings" data-label="الإعدادات"></button>
+  </nav>
+</div>
+<div id="toasts" aria-live="polite"></div>
+<script src="version.js?b=20"></script>
+<script src="app.js?b=20"></script>
+<script src="qr.js?b=20"></script>
+<script src="sync.js?b=20"></script>
+<script src="push.js?b=20"></script>
+</body>
+</html>
