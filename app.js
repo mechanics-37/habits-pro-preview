@@ -1935,6 +1935,8 @@ const Events = {
 // حفظ فوري عند إخفاء/إغلاق الصفحة (حماية من فقدان البيانات مع الحفظ المؤجل)
 window.addEventListener('beforeunload', () => Storage.saveNow());
 document.addEventListener('visibilitychange', () => { if (document.hidden) Storage.saveNow(); });
+// يكشف الأجزاء التي تحتاجها وحدة المزامنة (sync.js) فقط
+window.HabitsApp = { State, Storage, UI, Notifications, STORAGE_KEY, BACKUP_KEY, SCHEMA_VERSION };
 })();
 
 // حالات الضغط والاختيار للقراءة بالتقنيات المساعدة: تُحدَّث بعد كل نقرة
@@ -1959,4 +1961,4 @@ if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('sw.js').catch(() => {});
   });
-  }
+}
