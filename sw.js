@@ -32,7 +32,7 @@ self.addEventListener('activate', (event) => {
       .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
       .then(() => self.clients.matchAll({ type: 'window' }))
-      .then((list) => list.forEach((c) => { try { c.navigate(c.url); } catch (e) {} }))
+      .then((list) => list.forEach((c) => { try { c.postMessage({ type: 'sw-updated' }); } catch (e) {} }))
   );
 });
 
