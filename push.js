@@ -43,18 +43,19 @@ const Push = {
     if (this.isIOS() && !this.standalone()) { UI.toast('على الآيفون: افتح التطبيق من أيقونته في الشاشة الرئيسية (مشاركة ← إضافة إلى الشاشة الرئيسية) ثم فعّل التذكيرات', 'error'); return; }
     const perm = await Notification.requestPermission();
     if (perm !== 'granted') { UI.toast('لم يتم السماح بالإشعارات', 'error'); return; }
+    let step = '';
     try {
-      this.ensureKey();
-      const reg = await navigator.serviceWorker.ready;
-      const pk = await (await fetch(this.BASE + '/vapid-public')).json();
-      let sub = await reg.pushManager.getSubscription();
+      step = 'key'; this.ensureKey();
+      step = 'sw'; const reg = await navigator.serviceWorker.ready;
+      step = 'vapid'; const pr = await fetch(this.BASE + '/vapid-public'); const pk = await pr.json();
+      step = 'subscribe'; let sub = await reg.pushManager.getSubscription();
       if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: this.b64(pk.key || pk.publicKey) });
-      localStorage.setItem(this.FLAG, '1');
+      step = 'save'; localStorage.setItem(this.FLAG, '1');
       Notifications.cancelAll();
       await this.sync();
       this.render();
       UI.toast('تم تفعيل التذكيرات ✓ تعمل حتى والتطبيق مغلق', 'success');
-    } catch (e) { UI.toast('تعذّر التفعيل: ' + (e && e.message || ''), 'error'); }
+    } catch (e) { localStorage.removeItem(this.FLAG); UI.toast('تعذّر التفعيل [' + step + ']: ' + (e && e.message || ''), 'error'); }
   },
   async disable() {
     try {
