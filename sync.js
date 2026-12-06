@@ -32,6 +32,7 @@ const Sync = {
   async backup(silent) {
     const s = this.get();
     if (!s.key) return;
+    if (Storage._locked) return;
     if (State.habits.length === 0 && !s.synced) { if (!silent) UI.toast('ما في عادات للنسخ', 'error'); return; }
     try {
       // حماية: لو جهاز آخر كتب نسخة أحدث على السحابة، ما نكتب فوقها بدون سؤال
