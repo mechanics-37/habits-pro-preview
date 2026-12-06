@@ -562,6 +562,7 @@ const Habits = {
   // إصلاح: دالة موحّدة لـ"مكتمل؟" — التخطي يُحتسب مكتملًا في كل المكانات،
   // والكمية تُقاس رقميًا. كانت هناك 6 نسخ متضاربة من هذا الشرط.
   // يوم الراحة مجاني فقط إن كان قبله أقل من يومي راحة في آخر 6 أيام، وإلا يُحتسب ناقصاً
+  existedOn(habit, date) { return date >= DateUtils.startOfDay(new Date(habit.createdAt)); },
   _skipIsFree(habit, dateStr) {
     const d = DateUtils.parse(dateStr);
     let n = 0;
@@ -605,11 +606,12 @@ const Habits = {
   _weekDoneBefore(habit, date) {
     const ws = this._weekStart(date);
     const d0 = DateUtils.startOfDay(date);
-    let n = 0;
+    let real = 0, rest = 0;
     for (let d = new Date(ws); d < d0; d = DateUtils.addDays(d, 1)) {
-      if (this.isDoneOn(habit, DateUtils.format(d))) n++;
+      const ds = DateUtils.format(d);
+      if (this.isDoneOn(habit, ds)) { if (this.getCompletion(habit, ds) === 'skipped') rest++; else real++; }
     }
-    return n;
+    return real + (real >= 1 ? rest : 0);
   },
   _computeWeeklyStreak(habit) {
     const f = habit.schedule.frequency;
@@ -618,12 +620,14 @@ const Habits = {
     const thisWeek = this._weekStart(today);
     let best = 0, running = 0, safety = 0;
     for (let w = new Date(first); w <= thisWeek && safety < 800; w = DateUtils.addDays(w, 7), safety++) {
-      let n = 0;
+      let real = 0, rest = 0;
       for (let i = 0; i < 7; i++) {
         const d = DateUtils.addDays(w, i);
         if (d > today) break;
-        if (this.isDoneOn(habit, DateUtils.format(d))) n++;
+        const ds = DateUtils.format(d);
+        if (this.isDoneOn(habit, ds)) { if (this.getCompletion(habit, ds) === 'skipped') rest++; else real++; }
       }
+      const n = real + (real >= 1 ? rest : 0);
       const isThis = w.getTime() === thisWeek.getTime();
       if (n >= f) { running++; if (running > best) best = running; }
       else if (!isThis) running = 0;
@@ -728,7 +732,7 @@ const Habits = {
     let total = 0, skips = 0;
     State.habits.forEach(h => {
       Object.values(h.completions).forEach(s => {
-        if (s === 'completed' || s === 'skipped' || typeof s === 'number') total++;
+        if (s === 'completed' || typeof s === 'number') total++;
         if (s === 'skipped') skips++;
       });
     });
@@ -831,7 +835,7 @@ const Analytics = {
       const dateStr = DateUtils.format(date);
       let scheduled = 0, done = 0;
       State.habits.forEach(h => {
-        if (Habits.isScheduled(h, date)) {
+        if (Habits.isScheduled(h, date) && Habits.existedOn(h, date)) {
           scheduled++;
           if (Habits.isDoneOn(h, dateStr)) done++;
         }
@@ -844,7 +848,7 @@ const Analytics = {
       const date = DateUtils.addDays(today, -i);
       const dateStr = DateUtils.format(date);
       State.habits.forEach(h => {
-        if (Habits.isScheduled(h, date)) {
+        if (Habits.isScheduled(h, date) && Habits.existedOn(h, date)) {
           lastWeekTotal++;
           if (Habits.isDoneOn(h, dateStr)) lastWeekDone++;
         }
@@ -880,7 +884,7 @@ const Analytics = {
     const dates = [];
     for (let i = 0; i < 60; i++) {
       const d = DateUtils.addDays(today, -i);
-      if (Habits.isScheduled(h1, d) && Habits.isScheduled(h2, d)) dates.push(DateUtils.format(d));
+      if (Habits.isScheduled(h1, d) && Habits.isScheduled(h2, d) && Habits.existedOn(h1, d) && Habits.existedOn(h2, d)) dates.push(DateUtils.format(d));
     }
     if (dates.length < 10) return null;
     let both = 0, only1 = 0, only2 = 0, neither = 0;
@@ -1612,7 +1616,8 @@ const UI = {
           else if (status >= habit.target * 0.5) cls += ' level-3';
           else cls += ' level-2';
         }
-        else if (status === 'completed') cls += ' level-4';
+        else if (status === 'slipped') cls += ' slipped';
+        else if (status === 'completed' || (habit.hType === 'negative' && isScheduled && Habits.isDoneOn(habit, dateStr))) cls += ' level-4';
         else if (!isScheduled) cls += ' level-0';
         else cls += ' level-1';
         html += `<div class="${cls}" title="${dateStr}"></div>`;
@@ -1642,10 +1647,16 @@ const UI = {
           if (typeof status === 'number') {
             statusLabel = `${status} / ${habit.target} ${escapeHtml(habit.unit || '')}`;
             if (status >= habit.target) { statusLabel += ' ✓'; statusClass = 'completed'; }
+            else statusLabel += ' (جزئي)';
           } else if (i === 0) statusLabel = 'بانتظار الإكمال';
           else statusLabel = '✗ غير مكتمل';
         } else if (status === 'completed') { statusLabel = '✓ مكتمل'; statusClass = 'completed'; }
-        else if (status === 'skipped') { statusLabel = '⏭ يوم راحة'; statusClass = 'skipped'; }
+        else if (status === 'skipped') {
+          if (Habits._skipIsFree(habit, dateStr)) { statusLabel = '⏭ يوم راحة'; statusClass = 'skipped'; }
+          else { statusLabel = '⏭ تخطّي (فوق الحد، يكسر السلسلة)'; statusClass = 'slipped'; }
+        }
+        else if (habit.hType === 'negative' && status === 'slipped') { statusLabel = '✗ زلّة'; statusClass = 'slipped'; }
+        else if (habit.hType === 'negative' && Habits.isDoneOn(habit, dateStr)) { statusLabel = '✓ صمدت'; statusClass = 'completed'; }
         else if (i === 0) statusLabel = 'بانتظار الإكمال';
         else statusLabel = '✗ غير مكتمل';
       }
@@ -1709,7 +1720,7 @@ const UI = {
     const status = Habits.getCompletion(h, dateStr);
     const doneQ = h.hType === 'quant' && typeof status === 'number' && status >= h.target;
     this.el('actionComplete').textContent = (status === 'completed' || doneQ) ? '✓ مكتمل (إلغاء)' : '✓ إكمال';
-    this.el('actionSkip').textContent = status === 'skipped' ? '⏭ يوم راحة (إلغاء)' : '⏭ تخطي اليوم';
+    this.el('actionSkip').textContent = status === 'skipped' ? '⏭ يوم راحة (إلغاء)' : '⏭ تخطي اليوم (مجاني يومين كل 7 أيام)';
     this.el('dayActionSheet').classList.add('active');
   },
   hideActionSheet() { this.el('dayActionSheet').classList.remove('active'); State.pendingDayAction = null; },
@@ -2014,6 +2025,7 @@ const Events = {
 window.addEventListener('beforeunload', () => Storage.saveNow());
 document.addEventListener('visibilitychange', () => { if (document.hidden) Storage.saveNow(); });
 // يكشف الأجزاء التي تحتاجها وحدة المزامنة (sync.js) فقط
+(function(){ let day = DateUtils.todayStr(); const chk = () => { const n = DateUtils.todayStr(); if (n !== day) { day = n; try { UI.render(); Notifications.scheduleAll(); } catch (e) {} } }; setInterval(chk, 30000); document.addEventListener('visibilitychange', chk); })();
 window.HabitsApp = { State, Storage, UI, Notifications, Habits, DateUtils, STORAGE_KEY, BACKUP_KEY, SCHEMA_VERSION };
 })();
 
@@ -2039,4 +2051,4 @@ if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('sw.js').catch(() => {});
   });
-   }
+       }
