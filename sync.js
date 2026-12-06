@@ -136,7 +136,11 @@ const Sync = {
       this.adopt(k);
     });
     this.render();
-    if (_incomingKey) setTimeout(() => { if (confirm('ربط هذا الجهاز بمفتاح المزامنة من الرابط؟')) this.adopt(_incomingKey); }, 600);
+    if (_incomingKey) setTimeout(() => {
+      // جهاز جديد فاضي بدون مفتاح: نربطه مباشرة. غير ذلك نسأل أولاً
+      const fresh = !this.get().key && State.habits.length === 0;
+      if (fresh || confirm('ربط هذا الجهاز بمفتاح المزامنة من الرابط؟')) this.adopt(_incomingKey);
+    }, 600);
   }
 };
 document.addEventListener('DOMContentLoaded', () => setTimeout(() => Sync.init(), 0));
