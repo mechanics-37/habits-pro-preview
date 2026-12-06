@@ -1669,6 +1669,9 @@ const UI = {
             statusLabel = `${status} / ${habit.target} ${escapeHtml(habit.unit || '')}`;
             if (status >= habit.target) { statusLabel += ' ✓'; statusClass = 'completed'; }
             else statusLabel += ' (جزئي)';
+          } else if (status === 'skipped') {
+            if (Habits._skipIsFree(habit, dateStr)) { statusLabel = '⏭ يوم راحة'; statusClass = 'skipped'; }
+            else { statusLabel = '⏭ تخطّي (فوق الحد، يكسر السلسلة)'; statusClass = 'slipped'; }
           } else if (i === 0) statusLabel = 'بانتظار الإكمال';
           else statusLabel = '✗ غير مكتمل';
         } else if (status === 'completed') { statusLabel = '✓ مكتمل'; statusClass = 'completed'; }
@@ -2099,6 +2102,6 @@ syncAria();
 // تسجيل عامل الخدمة للعمل دون إنترنت (PWA)
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('sw.js').catch(() => {});
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
   });
-                }
+}
