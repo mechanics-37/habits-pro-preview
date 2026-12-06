@@ -585,6 +585,15 @@ const Habits = {
     }
     return n < 2;
   },
+  // العادة السلبية تبدأ العدّ من أول تسجيل فعلي (صمدت أو زلّة)، لا من تاريخ الإنشاء
+  _negAnchor(habit) {
+    let min = null;
+    for (const k in habit.completions) {
+      const v = habit.completions[k];
+      if ((v === 'completed' || v === 'slipped') && (min === null || k < min)) min = k;
+    }
+    return min;
+  },
   isDoneOn(habit, dateStr) {
     const s = this.getCompletion(habit, dateStr);
     if (s === 'skipped') return this._skipIsFree(habit, dateStr);
@@ -594,7 +603,9 @@ const Habits = {
       if (s === 'completed') return true;
       if (s === null || s === undefined) {
         const d = DateUtils.parse(dateStr);
-        return d < DateUtils.startOfDay(new Date()) && d >= DateUtils.startOfDay(new Date(habit.createdAt));
+        const anchor = this._negAnchor(habit);
+        if (anchor === null) return false;
+        return d < DateUtils.startOfDay(new Date()) && dateStr > anchor && d >= DateUtils.startOfDay(new Date(habit.createdAt));
       }
       return false;
     }
@@ -731,6 +742,7 @@ const Habits = {
       cursor = DateUtils.addDays(cursor, -1);
       const created = DateUtils.startOfDay(new Date(habit.createdAt));
       if (cursor < created) break;
+      if (habit.hType === 'negative') { const an = this._negAnchor(habit); if (an === null || DateUtils.format(cursor) < an) break; }
     }
     if (totalWeight === 0) return 0;
     return Math.round(Math.pow(weightedSum / totalWeight, 0.7) * 100);
@@ -1682,6 +1694,7 @@ const UI = {
         else if (habit.hType === 'negative' && status === 'slipped') { statusLabel = '✗ زلّة'; statusClass = 'slipped'; }
         else if (habit.hType === 'negative' && Habits.isDoneOn(habit, dateStr)) { statusLabel = '✓ صمدت'; statusClass = 'completed'; }
         else if (i === 0) statusLabel = 'بانتظار الإكمال';
+        else if (habit.hType === 'negative') statusLabel = 'لم يبدأ العدّ بعد';
         else statusLabel = '✗ غير مكتمل';
       }
       // إصلاح: تفعيل زر ✓ للعادات الكمية أيضًا
@@ -1699,7 +1712,7 @@ const UI = {
         </div>
       </div>`;
     }
-    if (habit.hType === 'negative') html = '<div class="neg-note">عادة سلبية: ✓ = صمدت، ✗ = زلّة. الأيام الماضية بدون تسجيل تُحسب صمدت. الضغط مرة ثانية على اليوم يلغي التسجيل.</div>' + html;
+    if (habit.hType === 'negative') html = '<div class="neg-note">عادة سلبية: ✓ = صمدت، ✗ = زلّة. العدّ يبدأ من أول يوم تسجّله، وبعده الأيام بدون تسجيل تُحسب صمدت. الضغط مرة ثانية على اليوم يلغي التسجيل.</div>' + html;
     this.el('recentDaysList').innerHTML = html;
   },
   renderJournal(habit) {
@@ -2104,4 +2117,4 @@ if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
   });
-}
+   }
