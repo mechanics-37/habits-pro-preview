@@ -271,6 +271,7 @@ const Storage = {
   _parseLoopJSON(parsed) {
     const habits = parsed.habits || parsed;
     if (!Array.isArray(habits)) return [];
+    const loopIds = {};
     const mapped = habits.filter(h => h && h.name).map(h => ({
       id: generateId(),
       name: String(h.name),
@@ -280,16 +281,22 @@ const Storage = {
       schedule: { type: 'daily', days: [0,1,2,3,4,5,6], frequency: 7 },
       completions: {}, journals: {}, times: {}
     }));
+    habits.filter(h => h && h.name).forEach((h, i) => { if (h.id !== undefined) loopIds[String(h.id)] = mapped[i]; });
     if (Array.isArray(parsed.repetitions)) {
       parsed.repetitions.forEach(r => {
         if (!r || !r.timestamp) return;
-        const idx = habits.findIndex(h => h.id === r.habit);
-        if (idx >= 0 && mapped[idx]) {
-          const key = String(r.timestamp).substring(0, 10);
-          if (/^\d{4}-\d{2}-\d{2}$/.test(key)) mapped[idx].completions[key] = 'completed';
-        }
+        const target = loopIds[String(r.habit)];
+        if (!target) return;
+        const ts = Number(r.timestamp);
+        const key = Number.isFinite(ts) && ts > 1e9 ? DateUtils.format(new Date(ts)) : String(r.timestamp).substring(0, 10);
+        if (/^\d{4}-\d{2}-\d{2}$/.test(key)) target.completions[key] = 'completed';
       });
     }
+    // بدء العادة من أقدم يوم مسجّل حتى لا تضيع السلاسل القديمة
+    mapped.forEach(m => {
+      const ks = Object.keys(m.completions).sort();
+      if (ks.length) { const t = DateUtils.parse(ks[0]).getTime(); if (t < m.createdAt) m.createdAt = t; }
+    });
     return mapped;
   },
   _parseLoopCSV(text) {
@@ -1961,4 +1968,4 @@ if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('sw.js').catch(() => {});
   });
-}
+       }
