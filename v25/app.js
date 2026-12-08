@@ -33,7 +33,9 @@ const State = {
     color: COLORS[1].value, scheduleType: 'daily', weeklyDays: [0,1,2,3,4,5,6],
     frequency: 3, hType: 'normal', target: 8, unit: 'أكواب', stack: '', reminders: []
   },
-  unlockedAchievements: new Set()
+  unlockedAchievements: new Set(),
+  moods: {},    // مزاج اليوم: { 'YYYY-MM-DD': 1..5 }
+  reviews: {}   // المراجعة الأسبوعية: { 'تاريخ الجمعة': { a, b, c } }
 };
 
 const Settings = {
@@ -75,7 +77,7 @@ const DateUtils = {
   }
 };
 
-const SCHEMA_VERSION = 5; // 5: إيقاف مؤقت للعادة. 4: تسجيلات متعددة، تذكيرات متعددة، جداول جديدة، حد أقصى، مؤقت
+const SCHEMA_VERSION = 5; // 5: إيقاف مؤقت، تكديس، مزاج، مراجعة أسبوعية. 4: تسجيلات متعددة، تذكيرات متعددة، جداول جديدة، حد أقصى، مؤقت
 const LEGACY_KEY_V2 = 'loopHabitTracker.v2';
 const BACKUP_KEY = 'loopHabitTracker.v3.backup';
 // معرّفات الإنجازات القديمة التي تغيّرت (المسافة في المعرّف كانت خطأ)
@@ -141,7 +143,19 @@ const Storage = {
     const ach = Array.isArray(data.unlockedAchievements)
       ? data.unlockedAchievements.map(id => ACHIEVEMENT_ID_FIX[id] || id)
       : [];
-    return { habits, unlockedAchievements: ach, schemaVersion: SCHEMA_VERSION, fromVersion };
+    return { habits, unlockedAchievements: ach, moods: data.moods, reviews: data.reviews, schemaVersion: SCHEMA_VERSION, fromVersion };
+  },
+  // بيانات عامة غير مرتبطة بعادة معينة (المزاج والمراجعات): مصدر واحد للحفظ والتصدير والمزامنة
+  extras() { return { moods: State.moods, reviews: State.reviews }; },
+  applyExtras(d) {
+    const moods = {}, reviews = {};
+    if (d && d.moods && typeof d.moods === 'object') Object.keys(d.moods).forEach(k => { const v = Number(d.moods[k]); if (/^\d{4}-\d{2}-\d{2}$/.test(k) && Number.isInteger(v) && v >= 1 && v <= 5) moods[k] = v; });
+    if (d && d.reviews && typeof d.reviews === 'object') Object.keys(d.reviews).forEach(k => {
+      const r = d.reviews[k];
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(k) || !r || typeof r !== 'object') return;
+      reviews[k] = { a: String(r.a || '').slice(0, 600), b: String(r.b || '').slice(0, 600), c: String(r.c || '').slice(0, 600) };
+    });
+    State.moods = moods; State.reviews = reviews;
   },
   dedupeIds(list) {
     const seen = new Set();
@@ -151,6 +165,7 @@ const Storage = {
   _apply(model) {
     State.habits = this.dedupeIds(model.habits);
     State.unlockedAchievements = new Set(model.unlockedAchievements);
+    this.applyExtras(model);
   },
   normalizeHabit(h) {
     const hType = ['normal', 'quant', 'negative'].includes(h.hType) ? h.hType : 'normal';
@@ -232,7 +247,8 @@ const Storage = {
       localStorage.setItem(STORAGE_KEY, JSON.stringify({
         schemaVersion: SCHEMA_VERSION,
         habits: State.habits,
-        unlockedAchievements: Array.from(State.unlockedAchievements)
+        unlockedAchievements: Array.from(State.unlockedAchievements),
+        ...this.extras()
       }));
     } catch (e) {
       console.error('فشل حفظ البيانات:', e);
@@ -241,7 +257,7 @@ const Storage = {
   },
   exportJSON() {
     this.saveNow();
-    const data = JSON.stringify({ habits: State.habits, unlockedAchievements: Array.from(State.unlockedAchievements), exportedAt: new Date().toISOString(), version: SCHEMA_VERSION }, null, 2);
+    const data = JSON.stringify({ habits: State.habits, unlockedAchievements: Array.from(State.unlockedAchievements), ...this.extras(), exportedAt: new Date().toISOString(), version: SCHEMA_VERSION }, null, 2);
     const blob = new Blob([data], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -283,6 +299,7 @@ const Storage = {
         try { const prev = localStorage.getItem(STORAGE_KEY); if (prev !== null) localStorage.setItem(BACKUP_KEY, prev); } catch(e) {}
         State.habits = parsed.habits.map(h => Storage.normalizeHabit(h));
         if (Array.isArray(parsed.unlockedAchievements)) State.unlockedAchievements = new Set(parsed.unlockedAchievements);
+        Storage.applyExtras(parsed);
         Storage.saveNow(); cb(true);
       } catch (err) { cb(false); }
     };
@@ -750,8 +767,7 @@ const Habits = {
     habit.logs = habit.logs || {};
     let arr = habit.logs[dateStr];
     // يوم مكتمل بلا قائمة (قديم أو من ✓): نحوّله إلى تسجيلات بلا وقت قبل الإضافة حتى لا يضيع شي
-    if (!Array.isArray(arr)) arr = habit.completions[dateStr] === 'completed' ? new Array(habit.perDay || 1).fill(-1) : [];
-    if (arr.length >= 50) { UI.toast('وصلت الحد الأقصى لتسجيلات اليوم', 'error'); return false; }
+    if (!Array.isArray(arr)) arr = habit.completions[dateStr] === 'completed' ? new Array(habit.perDay || 1).fill(-1) : [];    if (arr.length >= 50) { UI.toast('وصلت الحد الأقصى لتسجيلات اليوم', 'error'); return false; }
     if (habit.completions[dateStr] === 'skipped') delete habit.completions[dateStr]; // التسجيل يلغي التخطي
     arr = arr.concat(dateStr === DateUtils.todayStr() ? Date.now() : -1);
     habit.logs[dateStr] = arr;
@@ -1217,6 +1233,20 @@ const ACHIEVEMENTS = [
 ];
 
 const Analytics = {
+  // المزاج مقابل الإنجاز: متوسط نسبة إنجاز اليوم في أيام المزاج الجيد (4-5) والمتوسط (3) والصعب (1-2)
+  moodStats() {
+    const groups = { good: [], mid: [], low: [] };
+    Object.keys(State.moods).forEach(ds => {
+      const date = DateUtils.parse(ds);
+      let sched = 0, done = 0;
+      State.habits.forEach(h => { if (Habits.countsOn(h, date)) { sched++; if (Habits.isDoneOn(h, ds)) done++; } });
+      if (!sched) return;
+      const m = State.moods[ds];
+      groups[m >= 4 ? 'good' : m === 3 ? 'mid' : 'low'].push(done / sched);
+    });
+    const avg = (arr) => arr.length ? Math.round(arr.reduce((s, x) => s + x, 0) / arr.length * 100) : null;
+    return { total: Object.keys(State.moods).length, good: { n: groups.good.length, pct: avg(groups.good) }, mid: { n: groups.mid.length, pct: avg(groups.mid) }, low: { n: groups.low.length, pct: avg(groups.low) } };
+  },
   weeklyInsights() {
     const today = new Date();
     const days = [];
@@ -1468,6 +1498,78 @@ const ShareImage = {
 المحرر | التفاصيل (خريطة حرارية، آخر الأيام، الملاحظات) | الإعدادات | قائمة الإجراءات | الفرز
 القاعدة: دوال UI تعرض فقط، وكل المنطق في Habits
 ============================================================ */
+// ---- تصدير تذكيرات العادة إلى تقويم الهاتف (.ics): تذكير النظام يوصل حتى والتطبيق مقفول ----
+const Ics = {
+  esc(t) { return String(t).replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n'); },
+  // قاعدة التكرار حسب جدول العادة
+  rrule(h) {
+    const s = h.schedule, DAY = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'];
+    if (s.type === 'weekly') return 'FREQ=WEEKLY;BYDAY=' + s.days.map(d => DAY[d]).join(',');
+    if (s.type === 'interval') return 'FREQ=DAILY;INTERVAL=' + s.interval;
+    if (s.type === 'monthdays') return 'FREQ=MONTHLY;BYMONTHDAY=' + s.monthDays.map(d => d === 32 ? -1 : d).join(',');
+    return 'FREQ=DAILY'; // يومية، وعدد مرات بالأسبوع: تذكير يومي والمستخدم يتجاهله في الأيام الزائدة
+  },
+  fmt(d) { return d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0'); },
+  build(h) {
+    const now = new Date();
+    const stamp = now.toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z');
+    const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Habits Pro//AR', 'CALSCALE:GREGORIAN'];
+    // العادة «كل N أيام» تبدأ من يوم البداية المخزّن، وغيرها من اليوم
+    let startDay = h.schedule.type === 'interval' ? DateUtils.parse(h.schedule.anchor) : new Date(now);
+    // أول حدث يجب أن يقع في يوم مجدول فعلاً (وإلا بعض التقاويم تضيف حدثاً زائداً في يوم البداية)
+    for (let i = 0; i < 62 && !Habits.isScheduled(h, startDay); i++) startDay = DateUtils.addDays(startDay, 1);
+    h.reminders.forEach((t, i) => {
+      const hh = t.slice(0, 2), mm = t.slice(3, 5);
+      lines.push('BEGIN:VEVENT',
+        'UID:' + h.id + '-r' + i + '@habits-pro',
+        'DTSTAMP:' + stamp,
+        'DTSTART:' + this.fmt(startDay) + 'T' + hh + mm + '00',
+        'DURATION:PT10M',
+        'RRULE:' + this.rrule(h),
+        'SUMMARY:' + this.esc('عاداتي برو: ' + h.name),
+        'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + this.esc(h.name), 'TRIGGER:PT0M', 'END:VALARM',
+        'END:VEVENT');
+    });
+    lines.push('END:VCALENDAR');
+    return lines.join('\r\n') + '\r\n';
+  },
+  download(h) {
+    if (!h.reminders || !h.reminders.length) return false;
+    const blob = new Blob([this.build(h)], { type: 'text/calendar;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = 'habit-' + h.id + '.ics';
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    return true;
+  }
+};
+
+// ---- تثبيت التطبيق (PWA) ----
+const Install = {
+  _evt: null,
+  standalone() { return (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true; },
+  ios() { return /iphone|ipad|ipod/i.test(navigator.userAgent); },
+  steps() {
+    return this.ios()
+      ? 'في سفاري: اضغط زر المشاركة (المربع والسهم)، ثم «إضافة إلى الشاشة الرئيسية».'
+      : 'من قائمة المتصفح اختر «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية».';
+  },
+  init() {
+    window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); this._evt = e; UI.renderInstall(); });
+    window.addEventListener('appinstalled', () => { this._evt = null; UI.renderInstall(); UI.toast('تم تثبيت التطبيق ✓', 'success'); });
+  },
+  async prompt() {
+    if (this._evt) {
+      const e = this._evt; this._evt = null;
+      try { e.prompt(); await e.userChoice; } catch (err) {}
+      UI.renderInstall();
+    } else {
+      UI.toast(this.steps(), 'info');
+    }
+  }
+};
+
 const UI = {
   el(id) { return document.getElementById(id); },
   // إصلاح: إزالة الاحتفال التلقائي من كل توست (كان كونفيتي يظهر عند كل حفظ،
@@ -1637,7 +1739,54 @@ const UI = {
       n.setAttribute('aria-selected', isActive ? 'true' : 'false');
     });
   },
+  MOODS: ['😞', '🙁', '😐', '🙂', '😄'],
+  MOOD_LABELS: ['صعب', 'مو كويس', 'عادي', 'كويس', 'ممتاز'],
+  renderMood() {
+    const box = this.el('moodCard'); if (!box) return;
+    if (State.habits.length === 0) { box.innerHTML = ''; return; }
+    const cur = State.moods[DateUtils.todayStr()] || 0;
+    box.innerHTML = `<div class="mood-card"><div class="mood-title">كيف مزاجك اليوم؟</div><div class="mood-row" role="radiogroup" aria-label="مزاج اليوم">${this.MOODS.map((e, i) => `<button type="button" class="mood-btn${cur === i + 1 ? ' on' : ''}" data-mood="${i + 1}" role="radio" aria-checked="${cur === i + 1}" aria-label="${this.MOOD_LABELS[i]}">${e}</button>`).join('')}</div></div>`;
+  },
+  setMood(v) {
+    const t = DateUtils.todayStr();
+    if (State.moods[t] === v) delete State.moods[t]; else State.moods[t] = v;
+    Storage.save(); this.renderMood();
+  },
+  moodCardHtml() {
+    const s = Analytics.moodStats();
+    let body;
+    if (s.total < 5) body = `<div class="insight-note">سجّل مزاجك كل يوم من الصفحة الرئيسية. بعد 5 أيام نوريك علاقته بإنجازك (سجّلت ${s.total}).</div>`;
+    else {
+      const row = (label, g) => g.n ? `<div class="mood-stat"><span>${label}</span><b>${g.pct}%</b><small>${g.n} يوم</small></div>` : '';
+      body = row('أيام مزاجك كويس', s.good) + row('أيام عادي', s.mid) + row('أيام مزاجك صعب', s.low) + '<div class="insight-note">نسبة العادات المنجزة في اليوم حسب مزاجك. ارتباط استكشافي وقد لا يكون سببياً.</div>';
+    }
+    return `<div class="insight-card"><div class="insight-card-title">المزاج والإنجاز</div>${body}</div>`;
+  },
+  // المراجعة الأسبوعية: تُفتح الجمعة والسبت والأحد، وتُحفظ باسم تاريخ الجمعة
+  reviewKey() {
+    const d = new Date();
+    const back = (d.getDay() + 2) % 7; // الجمعة = 5: عدد الأيام منذ آخر جمعة
+    return { key: DateUtils.format(DateUtils.addDays(d, -back)), open: back <= 2 };
+  },
+  reviewCardHtml() {
+    const { key, open } = this.reviewKey();
+    const r = State.reviews[key];
+    const past = Object.keys(State.reviews).filter(k => k !== key).sort().reverse().slice(0, 3);
+    if (!open && !r && !past.length) return `<div class="insight-card"><div class="insight-card-title">المراجعة الأسبوعية</div><div class="insight-note">تفتح كل جمعة: ثلاثة أسئلة قصيرة تحوّل أرقام الأسبوع إلى قرار.</div></div>`;
+    const qs = [['a', 'ما العادة الأسهل عليك هذا الأسبوع؟'], ['b', 'ما الذي عطّلك؟'], ['c', 'ما الذي تغيّره الأسبوع القادم؟']];
+    const form = (open || r) ? qs.map(([k, q]) => `<label class="review-q">${q}<textarea class="review-input" data-rk="${k}" rows="2" maxlength="600">${escapeHtml((r && r[k]) || '')}</textarea></label>`).join('') : '<div class="insight-note">المراجعة تفتح الجمعة.</div>';
+    const hist = past.map(k => { const x = State.reviews[k]; return `<div class="review-past"><b>${DateUtils.formatArabic(DateUtils.parse(k))}</b><div>${escapeHtml([x.a, x.b, x.c].filter(Boolean).join(' • '))}</div></div>`; }).join('');
+    return `<div class="insight-card"><div class="insight-card-title">المراجعة الأسبوعية</div>${form}${hist ? '<div class="modal-label" style="margin-top:12px">السابقة</div>' + hist : ''}</div>`;
+  },
+  saveReview(k, text) {
+    const { key } = this.reviewKey();
+    const r = State.reviews[key] || { a: '', b: '', c: '' };
+    r[k] = text.slice(0, 600);
+    if (!r.a && !r.b && !r.c) delete State.reviews[key]; else State.reviews[key] = r;
+    Storage.save();
+  },
   renderList() {
+    this.renderMood();
     const list = this.el('habitList');
     const listHeader = this.el('listHeader');
     const habits = Habits.getDisplayList();
@@ -1938,6 +2087,8 @@ const UI = {
         <div class="insight-card-title">أفضل العادات</div>
         ${topRows || '<div style="text-align:center; color:var(--text-2); padding:20px;">لا توجد بيانات</div>'}
       </div>
+      ${this.moodCardHtml()}
+      ${this.reviewCardHtml()}
       <div class="insight-card">
         <div class="insight-card-title">روابط بين العادات</div>
         ${corrRows}
@@ -2153,25 +2304,40 @@ const UI = {
       });
     }
   },
+  // اختصارات الأيقونة (manifest shortcuts): ?view=focus يفتح التركيز، ?add=1 يفتح إضافة عادة
+  handleLaunchParams() {
+    try {
+      const q = new URLSearchParams(location.search);
+      const view = q.get('view');
+      if (['focus', 'insights', 'garden', 'achievements'].includes(view)) {
+        const b = document.querySelector('.nav-item[data-view="' + view + '"]'); if (b) b.click();
+      }
+      if (q.get('add') === '1') this.openEditor(null);
+      if (view || q.get('add')) history.replaceState(null, '', location.pathname);
+    } catch (e) {}
+  },
   // بطاقة تثبيت صغيرة تظهر مرة واحدة (فقط لو التطبيق مفتوح من المتصفح مو مثبت)
   installHint() {
     const KEY = 'loopHabitTracker.installHint';
     try {
-      if (localStorage.getItem(KEY)) return;
-      const standalone = (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone;
-      if (standalone) return;
+      if (localStorage.getItem(KEY) || Install.standalone()) return;
       const list = document.getElementById('habitList');
       if (!list || document.getElementById('installCard')) return;
-      const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
-      const steps = ios
-        ? 'في سفاري: اضغط زر المشاركة (المربع والسهم)، ثم «إضافة إلى الشاشة الرئيسية».'
-        : 'من قائمة المتصفح اختر «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية».';
       const card = document.createElement('div');
       card.id = 'installCard'; card.className = 'install-card'; card.setAttribute('role', 'region'); card.setAttribute('aria-label', 'تثبيت التطبيق');
-      card.innerHTML = `<div class="install-card-text"><strong>ثبّت التطبيق على جهازك</strong><span>${steps} بيشتغل بعدها بدون إنترنت.</span></div><button type="button" class="install-card-close" id="installCardClose">تمام</button>`;
+      const iosNote = Install.ios() ? ' وتذكيرات آيفون ما تشتغل إلا بعد التثبيت.' : '';
+      card.innerHTML = `<div class="install-card-text"><strong>ثبّت التطبيق على جهازك</strong><span>${Install.steps()} بيشتغل بعدها بدون إنترنت.${iosNote}</span></div><div class="install-card-actions"><button type="button" class="install-card-go" id="installCardGo">تثبيت</button><button type="button" class="install-card-close" id="installCardClose">تمام</button></div>`;
       list.parentNode.insertBefore(card, list);
       document.getElementById('installCardClose').addEventListener('click', () => { try { localStorage.setItem(KEY, '1'); } catch (e) {} card.remove(); });
+      document.getElementById('installCardGo').addEventListener('click', () => Install.prompt());
     } catch (e) {}
+  },
+  // صف «تثبيت التطبيق» في الإعدادات: يظهر فقط لو التطبيق غير مثبّت
+  renderInstall() {
+    const row = this.el('installRow'); if (!row) return;
+    row.style.display = Install.standalone() ? 'none' : '';
+    const hint = this.el('installRowHint');
+    if (hint) hint.textContent = Install._evt ? 'اضغط لتثبيت التطبيق على جهازك' : Install.steps();
   },
   openDetail(habitId) {
     const h = Habits.getById(habitId); if (!h) return;
@@ -2181,6 +2347,7 @@ const UI = {
     this.el('detailSchedule').textContent = 'التكرار: ' + Habits.scheduleLabel(h) + ' • ' + Habits.typeLabel(h);
     this.renderPauseBtn(h);
     this.renderPlan(h);
+    { const ib = this.el('detailIcs'); if (ib) ib.style.display = (h.reminders && h.reminders.length) ? '' : 'none'; }
     const streak = Habits.calculateStreak(h);
     const strength = Habits.calculateStrength(h);
     this.el('statCurrent').textContent = streak.current;
@@ -2554,6 +2721,10 @@ const Events = {
     this.on('click', '#actionSlip', () => this.handleAction('slipped'));
     this.on('click', '#actionClear', () => this.handleAction(null));
     this.on('click', '#actionPause', () => { const p = State.pendingDayAction; UI.hideActionSheet(); if (p) UI.togglePause(p.habitId); });
+    this.on('click', '#detailIcs', () => { const h = Habits.getById(State.detailHabitId); if (h && Ics.download(h)) UI.toast('حمّلنا ملف التقويم. افتحه لتضيف التذكير للتقويم', 'success'); });
+    this.on('click', '#installRow', () => Install.prompt());
+    this.on('click', '[data-mood]', function () { UI.setMood(Number(this.dataset.mood)); });
+    this.on('input', '.review-input', function () { UI.saveReview(this.dataset.rk, this.value); });
     this.on('click', '#detailPause', () => { if (State.detailHabitId) UI.togglePause(State.detailHabitId); });
     this.on('click', '#actionCancel', () => UI.hideActionSheet());
     this.on('click', '.filter-chip', (e) => {
@@ -2854,7 +3025,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const upd = async () => { let ok = false; try { const r = await navigator.serviceWorker.getRegistration(); ok = !!(r && r.active) && !!(await caches.keys()).length; } catch (e) {} el.textContent = ok ? 'مُفعّل' : 'غير مفعّل'; };
   upd(); setTimeout(upd, 3000);
 });
-window.HabitsApp = { State, Storage, UI, Notifications, Habits, DateUtils, STORAGE_KEY, BACKUP_KEY, SCHEMA_VERSION };
+window.HabitsApp = { State, Storage, UI, Ics, Install, Notifications, Habits, DateUtils, STORAGE_KEY, BACKUP_KEY, SCHEMA_VERSION };
 
 /* DOMContentLoaded: التهيئة الأولى */
 window.addEventListener('DOMContentLoaded', function() {
@@ -2867,12 +3038,15 @@ window.addEventListener('DOMContentLoaded', function() {
   Settings.load();
   Settings.apply();
   Storage.load();
+  Install.init();
   Events.init();
   (function(){ const hd=document.querySelector('.header'); if(!hd) return; const set=()=>document.documentElement.style.setProperty('--header-h', Math.ceil(hd.getBoundingClientRect().height)+8+'px'); set(); if (window.ResizeObserver) new ResizeObserver(set).observe(hd); window.addEventListener('resize', set); })();
   UI.render();
   UI.restoreDrafts();
   Notifications.scheduleAll();
   UI.installHint();
+  UI.renderInstall();
+  UI.handleLaunchParams();
 });
 // حالات الضغط والاختيار للقراءة بالتقنيات المساعدة: تُحدَّث بعد كل نقرة
 function syncAria() {
