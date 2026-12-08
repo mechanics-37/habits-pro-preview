@@ -553,3 +553,20 @@ select.text-input { appearance: auto; }
 .detail-plan { margin: 4px 16px 10px; padding: 12px 14px; border-radius: 14px; background: var(--card-2); font-size: var(--fs-sm, 14px); line-height: 1.7; }
 .detail-plan .plan-identity { font-weight: 800; margin-bottom: 4px; }
 .focus-tiny { margin-top: 4px; font-size: var(--fs-xs, 12px); color: var(--text-2); }
+
+/* v25: تثبيت */
+.install-card-actions { display: flex; gap: 8px; align-items: center; }
+.install-card-go { padding: 8px 14px; border-radius: 999px; border: 0; background: var(--accent, #2f6bff); color: #fff; font: inherit; font-weight: 700; min-height: 36px; cursor: pointer; }
+
+/* v25: مزاج ومراجعة */
+.mood-card { margin: 12px 16px 4px; padding: 12px 14px; border-radius: 16px; background: var(--card, #fff); box-shadow: var(--shadow-sm, 0 1px 3px rgba(0,0,0,.06)); }
+.mood-title { font-size: var(--fs-sm, 14px); font-weight: 700; margin-bottom: 8px; color: var(--text-2); }
+.mood-row { display: flex; gap: 8px; justify-content: space-between; }
+.mood-btn { flex: 1; min-height: 44px; font-size: 24px; border-radius: 12px; border: 2px solid transparent; background: var(--card-2); cursor: pointer; }
+.mood-btn.on { border-color: var(--accent, #2f6bff); background: rgba(47,107,255,.12); }
+.mood-stat { display: flex; align-items: baseline; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--card-2); }
+.mood-stat span { flex: 1; } .mood-stat b { font-size: 18px; } .mood-stat small { color: var(--text-2); }
+.insight-note { margin-top: 10px; font-size: 12px; line-height: 1.6; color: var(--text-2); padding: 8px 10px; background: var(--card-2); border-radius: 8px; }
+.review-q { display: block; margin-top: 10px; font-size: 13px; font-weight: 700; }
+.review-input { display: block; width: 100%; margin-top: 6px; padding: 10px; border-radius: 12px; border: 0; background: var(--card-2); color: var(--text); font: inherit; resize: vertical; box-sizing: border-box; }
+.review-past { margin-top: 8px; font-size: 13px; line-height: 1.6; }
