@@ -27,7 +27,7 @@ const Sync = {
     return r.json();
   },
   payload() {
-    return JSON.stringify({ habits: State.habits, unlockedAchievements: Array.from(State.unlockedAchievements), version: SCHEMA_VERSION, savedAt: Date.now() });
+    return JSON.stringify({ habits: State.habits, unlockedAchievements: Array.from(State.unlockedAchievements), ...Storage.extras(), version: SCHEMA_VERSION, savedAt: Date.now() });
   },
   async backup(silent) {
     const s = this.get();
@@ -61,6 +61,7 @@ const Sync = {
       const d = j.data;
       State.habits = d.habits.map(h => Storage.normalizeHabit(h));
       if (Array.isArray(d.unlockedAchievements)) State.unlockedAchievements = new Set(d.unlockedAchievements);
+      Storage.applyExtras(d);
       Storage.saveNow();
       this.set(Object.assign(this.get(), { synced: true, last: j.updatedAt }));
       Notifications.scheduleAll(); UI.render(); this.render();
