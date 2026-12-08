@@ -767,7 +767,8 @@ const Habits = {
     habit.logs = habit.logs || {};
     let arr = habit.logs[dateStr];
     // يوم مكتمل بلا قائمة (قديم أو من ✓): نحوّله إلى تسجيلات بلا وقت قبل الإضافة حتى لا يضيع شي
-    if (!Array.isArray(arr)) arr = habit.completions[dateStr] === 'completed' ? new Array(habit.perDay || 1).fill(-1) : [];    if (arr.length >= 50) { UI.toast('وصلت الحد الأقصى لتسجيلات اليوم', 'error'); return false; }
+    if (!Array.isArray(arr)) arr = habit.completions[dateStr] === 'completed' ? new Array(habit.perDay || 1).fill(-1) : [];
+    if (arr.length >= 50) { UI.toast('وصلت الحد الأقصى لتسجيلات اليوم', 'error'); return false; }
     if (habit.completions[dateStr] === 'skipped') delete habit.completions[dateStr]; // التسجيل يلغي التخطي
     arr = arr.concat(dateStr === DateUtils.todayStr() ? Date.now() : -1);
     habit.logs[dateStr] = arr;
