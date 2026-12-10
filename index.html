@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="عاداتي برو">
-<meta name="theme-color" content="#F2F2F7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#F4F5F8" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
 <title>عاداتي برو — متتبع العادات الاحترافي</title>
 <meta name="description" content="تطبيق عربي احترافي لتتبع العادات اليومية وبناء روتين ناجح مع إحصائيات متقدمة وملخص أسبوعي">
@@ -22,7 +22,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-180.png">
-<link rel="stylesheet" href="styles.css?b=19">
+<link rel="stylesheet" href="styles.css?b=40">
 </head>
 <body>
 <a href="#main-content" class="skip-link">انتقل إلى المحتوى الرئيسي</a>
@@ -71,6 +71,7 @@
 
 <main id="main-content" aria-label="المحتوى الرئيسي">
   <div id="homeView">
+    <div id="moodCard"></div>
     <div class="list-header" id="listHeader" style="display:none">
       <div class="list-title">عاداتي</div>
       <button type="button" class="sort-btn" id="sortBtn"><span id="sortLabel">حسب السلسلة</span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"/></svg></button>
@@ -120,6 +121,10 @@
       <label class="modal-label" for="habitNameInput">اسم العادة</label>
       <input type="text" class="text-input" id="habitNameInput" placeholder="مثال: قراءة 20 دقيقة" maxlength="60">
     </div>
+    <div class="modal-section" id="templatesSection">
+      <div class="modal-label">قوالب جاهزة</div>
+      <div class="chip-row" id="templatesList"></div>
+    </div>
     <div class="modal-section">
       <div class="modal-label">نوع العادة</div>
       <div class="segmented" id="habitTypeSegmented" role="group" aria-label="نوع العادة">
@@ -128,8 +133,36 @@
         <button class="segmented-btn" data-htype="negative">سلبية</button>
       </div>
     </div>
+    <div class="modal-section" id="checklistOptions">
+      <label class="modal-label" for="checklistInput">بنود القائمة — اختياري</label>
+      <textarea class="text-input" id="checklistInput" rows="3" placeholder="بند في كل سطر، مثال:&#10;الفجر&#10;الظهر"></textarea>
+      <div class="field-hint">اليوم يكتمل لما تؤشّر كل البنود. لو كتبت بنود، «تسجيل أكثر من مرة» ما بيشتغل.</div>
+    </div>
+    <div class="modal-section" id="multiOptions">
+      <div class="settings-row-inline">
+        <div class="settings-row-text">
+          <div class="modal-label" style="margin:0;">تسجيل أكثر من مرة في اليوم</div>
+          <div class="setting-hint">مثلاً مشي الصباح ومشي بعد المغرب</div>
+        </div>
+        <button type="button" class="reminder-toggle" id="multiToggle" role="switch" aria-checked="false" aria-label="تسجيل أكثر من مرة في اليوم"></button>
+      </div>
+      <div id="perDayOptions" style="display:none; margin-top:12px;">
+        <div class="modal-label">كم مرة تكمّل اليوم؟</div>
+        <div class="stepper">
+          <button type="button" class="stepper-btn" id="perDayMinus">−</button>
+          <div><span class="stepper-value" id="perDayValue">1</span> <span class="stepper-unit">مرة</span></div>
+          <button type="button" class="stepper-btn" id="perDayPlus">+</button>
+        </div>
+        <div class="setting-hint" id="perDayHint"></div>
+      </div>
+    </div>
     <div class="modal-section" id="quantOptions" style="display:none">
-      <div class="modal-label">الهدف اليومي</div>
+      <div class="modal-label">نوع الهدف</div>
+      <div class="segmented" id="qModeSegmented" role="group" aria-label="نوع الهدف" style="margin-bottom:12px;">
+        <button class="segmented-btn active" data-qmode="atLeast">على الأقل</button>
+        <button class="segmented-btn" data-qmode="atMost">على الأكثر</button>
+      </div>
+      <div class="modal-label" id="targetLabel">الهدف اليومي</div>
       <div class="stepper">
         <button type="button" class="stepper-btn" id="targetMinus">−</button>
         <div><span class="stepper-value" id="targetValue">8</span> <span class="stepper-unit" id="targetUnit">أكواب</span></div>
@@ -137,6 +170,14 @@
       </div>
       <label class="modal-label" for="unitInput" style="margin-top:12px;">وحدة القياس</label>
       <input type="text" class="text-input" id="unitInput" placeholder="مثال: أكواب، صفحات، دقائق">
+      <div class="chip-row" id="unitPresets"></div>
+      <div class="settings-row-inline" id="timerRow" style="margin-top:12px;">
+        <div class="settings-row-text">
+          <div class="modal-label" style="margin:0;">مؤقت</div>
+          <div class="setting-hint">زر بدء وإيقاف يسجّل الدقائق تلقائياً</div>
+        </div>
+        <button type="button" class="reminder-toggle" id="timerToggle" role="switch" aria-checked="false" aria-label="مؤقت"></button>
+      </div>
     </div>
     <div class="modal-section">
       <div class="modal-label">اللون</div>
@@ -148,7 +189,21 @@
         <button class="segmented-btn active" data-type="daily">يومية</button>
         <button class="segmented-btn" data-type="weekly">أيام محددة</button>
         <button class="segmented-btn" data-type="frequency">عدد مرات بالأسبوع</button>
+        <button class="segmented-btn" data-type="interval">كل N أيام</button>
+        <button class="segmented-btn" data-type="monthdays">أيام الشهر</button>
       </div>
+    </div>
+    <div class="modal-section" id="intervalOptions" style="display:none">
+      <div class="modal-label">كل كم يوم؟</div>
+      <div class="stepper">
+        <button type="button" class="stepper-btn" id="intervalMinus">−</button>
+        <div><span class="stepper-value" id="intervalValue">2</span> <span class="stepper-unit">أيام</span></div>
+        <button type="button" class="stepper-btn" id="intervalPlus">+</button>
+      </div>
+    </div>
+    <div class="modal-section" id="monthOptions" style="display:none">
+      <div class="modal-label">أيام الشهر</div>
+      <div class="month-grid" id="monthGrid" role="group" aria-label="أيام الشهر"></div>
     </div>
     <div class="modal-section" id="weeklyOptions" style="display:none">
       <div class="modal-label">أيام الأسبوع</div>
@@ -162,13 +217,36 @@
         <button type="button" class="stepper-btn" id="freqPlus">+</button>
       </div>
     </div>
+    <details class="modal-advanced" id="advancedOptions">
+    <summary>خيارات متقدمة</summary>
     <div class="modal-section">
-      <label class="modal-label" for="stackInput">ربط بعادة أخرى — اختياري</label>
-      <input type="text" class="text-input" id="stackInput" placeholder="مثال: بعد صلاة الفجر">
+      <label class="modal-label" for="startDateInput">تاريخ البداية — اختياري</label>
+      <input type="date" class="text-input" id="startDateInput">
+      <div class="field-hint">لو بدأت العادة قبل كدا، اختار التاريخ عشان تقدر تسجّل الأيام اللي فاتت.</div>
     </div>
     <div class="modal-section">
-      <label class="modal-label" for="reminderInput">تذكير يومي — اختياري</label>
-      <input type="time" class="text-input" id="reminderInput" style="background:var(--card-2);">
+      <label class="modal-label" for="afterSelect">بعد أي عادة؟ — اختياري</label>
+      <select class="text-input" id="afterSelect"><option value="">بدون</option></select>
+      <div class="field-hint">إذا أنجزت العادة المختارة تذكّرك التطبيق بهذي، وتظهر بعدها في «التركيز».</div>
+    </div>
+    <div class="modal-section">
+      <label class="modal-label" for="stackInput">متى وأين؟ — اختياري</label>
+      <input type="text" class="text-input" id="stackInput" placeholder="مثال: بعد صلاة الفجر في الغرفة">
+    </div>
+    <div class="modal-section">
+      <label class="modal-label" for="tinyInput">نسخة الدقيقتين — اختياري</label>
+      <input type="text" class="text-input" id="tinyInput" maxlength="120" placeholder="مثال: أفتح الكتاب بس">
+    </div>
+    <div class="modal-section">
+      <label class="modal-label" for="identityInput">أي شخص تريد أن تكون؟ — اختياري</label>
+      <input type="text" class="text-input" id="identityInput" maxlength="120" placeholder="مثال: أنا شخص يقرأ كل يوم">
+    </div>
+    </details>
+    <div class="modal-section">
+      <div class="modal-label">التذكيرات — اختياري (حتى 6 في اليوم)</div>
+      <div id="reminderList"></div>
+      <button type="button" class="reminder-add" id="reminderAdd">＋ إضافة تذكير</button>
+      <div id="reminderHint" style="font-size:var(--fs-xs);color:var(--text-2);margin-top:6px;">عشان يوصلك التذكير، بنطلب منك إذن الإشعارات لما تحفظ العادة.</div>
     </div>
     <div class="modal-section" id="deleteSection" style="display:none">
       <button type="button" class="modal-btn danger" id="editorDelete" style="width:100%; text-align:center; padding:14px; background:var(--card-2); border-radius:var(--radius-sm); font-weight:600;">حذف العادة</button>
@@ -190,8 +268,11 @@
       <div class="detail-hero-info">
         <div class="detail-hero-name" id="detailName">—</div>
         <div class="detail-hero-schedule" id="detailSchedule">—</div>
+        <button type="button" class="detail-pause-btn" id="detailPause">⏸ إيقاف مؤقت</button>
+        <div class="detail-pause-note" id="detailPauseNote"></div>
       </div>
     </div>
+    <div class="detail-plan" id="detailPlan" style="display:none"></div>
     <div class="detail-stats">
       <div class="stat-box"><div class="stat-value" id="statCurrent" style="color:var(--orange)">0</div><div class="stat-label">السلسلة الحالية</div></div>
       <div class="stat-box"><div class="stat-value" id="statBest">0</div><div class="stat-label">أطول سلسلة</div></div>
@@ -226,12 +307,53 @@
       <div class="journal-history" id="journalHistory"></div>
     </div>
     <div class="modal-section">
+      <button type="button" class="modal-btn" id="detailIcs" style="display:none; width:100%; padding:14px; background:var(--card-2); border-radius:var(--radius-sm); font-weight:600; text-align:center; margin-bottom:8px;">📅 أضف التذكيرات لتقويم الهاتف</button>
       <button type="button" class="modal-btn" id="shareStreakBtn" style="width:100%; padding:14px; background:var(--card-2); border-radius:var(--radius-sm); font-weight:600; text-align:center;">📤 مشاركة صورة السلسلة</button>
     </div>
   </div>
 </div>
 
 <!-- Settings Modal -->
+<div class="modal-overlay" id="routineOverlay" role="dialog" aria-modal="true" aria-labelledby="rtName">
+  <div class="modal" role="document">
+    <div class="modal-handle"></div>
+    <div class="modal-header">
+      <button type="button" class="modal-btn muted" id="rtClose">إيقاف</button>
+      <div class="modal-title" id="rtCount"></div>
+      <span></span>
+    </div>
+    <div class="modal-section rt-body">
+      <div class="rt-name" id="rtName"></div>
+      <div class="rt-tiny" id="rtTiny"></div>
+      <div class="rt-time" id="rtTime" dir="ltr" role="timer" aria-live="off">02:00</div>
+      <button type="button" class="routine-start" id="rtDone">تم ✓ والخطوة الجاية</button>
+      <button type="button" class="modal-btn muted rt-skip" id="rtSkip">تخطي هذي الخطوة</button>
+    </div>
+  </div>
+</div>
+<div class="lock-overlay" id="lockOverlay" role="dialog" aria-modal="true" aria-labelledby="lockTitle">
+  <div class="lock-box">
+    <div class="lock-icon" aria-hidden="true">🔒</div>
+    <div class="lock-title" id="lockTitle"></div>
+    <input type="password" class="text-input lock-input" id="lockInput" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="off" aria-label="الرقم السري">
+    <div class="lock-msg" id="lockMsg" role="alert"></div>
+    <button type="button" class="routine-start" id="lockOk">تأكيد</button>
+    <button type="button" class="modal-btn muted" id="lockCancel">إلغاء</button>
+    <button type="button" class="modal-btn muted" id="lockForgot">نسيت الرقم؟</button>
+  </div>
+</div>
+<div class="modal-overlay" id="packsOverlay" role="dialog" aria-modal="true" aria-labelledby="packsTitle">
+  <div class="modal" role="document">
+    <div class="modal-handle"></div>
+    <div class="modal-header">
+      <button type="button" class="modal-btn muted" id="packsClose">إغلاق</button>
+      <div class="modal-title" id="packsTitle">حزم عادات جاهزة</div>
+      <span></span>
+    </div>
+    <div class="modal-section"><div class="field-hint">اختر حزمة وتنضاف عاداتها مربوطة ببعض، كل عادة بعد اللي قبلها. تقدر تعدّل أو تحذف أي عادة بعدين.</div></div>
+    <div class="modal-section" id="packsList"></div>
+  </div>
+</div>
 <div class="modal-overlay" id="settingsOverlay" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
   <div class="modal" role="document">
     <div class="modal-handle"></div>
@@ -261,6 +383,20 @@
         </div>
       </div>
     </div>
+    <div class="settings-row" id="installRow" style="cursor:pointer">
+      <div class="settings-row-left">
+        <div class="settings-icon" style="background:rgba(52,199,89,0.14); color:var(--green);">⤓</div>
+        <div><span class="settings-row-label">تثبيت التطبيق</span><div class="field-hint" id="installRowHint"></div></div>
+      </div>
+    </div>
+    <div class="settings-section-title">النسخ الاحتياطي</div>
+    <div class="settings-row" id="backupWarn" style="display:none"><div class="field-hint" style="color:var(--orange);font-weight:600;">⚠️ ما عندك نسخة خارج هذا الجهاز. لو ضاع التلفون أو اتمسحت بيانات المتصفح بتضيع عاداتك.</div></div>
+    <div class="settings-row" id="syncEnableRow" role="button" tabindex="0" style="display:none;cursor:pointer"><div class="settings-row-left"><div class="settings-icon" style="background:rgba(52,199,89,0.14); color:var(--green);">☁</div><div><span class="settings-row-label">تفعيل النسخ السحابي</span><div class="field-hint">مفتاح جديد ونسخة أولى بضغطة وحدة</div></div></div></div>
+    <div class="backup-actions">
+      <button type="button" class="backup-btn" id="qBackup"><span>☁️</span>احفظ نسخة الآن</button>
+      <button type="button" class="backup-btn" id="qRestore"><span>↺</span>استرجع نسخة</button>
+      <button type="button" class="backup-btn" id="qLink"><span>📱</span>اربط جوال جديد</button>
+    </div>
     <div class="settings-section-title">الأصوات والاهتزاز</div>
     <div class="settings-row" id="soundToggleRow">
       <div class="settings-row-left">
@@ -272,9 +408,32 @@
     <div class="settings-row" id="hapticToggleRow">
       <div class="settings-row-left">
         <div class="settings-icon" style="background:rgba(175,82,222,0.12); color:var(--purple);">📳</div>
-        <span class="settings-row-label">الاهتزاز</span>
+        <div><span class="settings-row-label">الاهتزاز</span><div class="field-hint" id="hapticHint" style="display:none">الآيفون ما بيدعم الاهتزاز من المتصفح</div></div>
       </div>
       <button type="button" class="reminder-toggle on" id="hapticToggle" role="switch" aria-checked="true" aria-label="الاهتزاز"></button>
+    </div>
+    <div class="settings-row" id="riskToggleRow">
+      <div class="settings-row-left">
+        <div class="settings-icon" style="background:rgba(255,149,0,0.14); color:var(--orange);">🔥</div>
+        <div><span class="settings-row-label">تنبيه السلسلة المعرّضة للضياع</span><div class="field-hint">لو سلسلة 3 أيام أو أكثر ما اتسجلت: تنبيه داخل التطبيق لما تفتحه بعد 5 مساءً، وإشعار 8:30 مساءً لو التطبيق شغال أو مثبّت وإشعاراته مفعّلة</div></div>
+      </div>
+      <button type="button" class="reminder-toggle on" id="riskToggle" role="switch" aria-checked="true" aria-label="تنبيه السلسلة"></button>
+    </div>
+    <div class="settings-row" id="lockRow" style="cursor:pointer">
+      <div class="settings-row-left">
+        <div class="settings-icon" style="background:rgba(88,86,214,0.14); color:var(--indigo);">🔒</div>
+        <div><span class="settings-row-label">قفل بالرقم السري</span><div class="field-hint" id="lockRowHint"></div></div>
+      </div>
+      <span class="settings-row-arrow">›</span>
+    </div>
+    <details class="modal-advanced settings-advanced" id="settingsAdvanced">
+    <summary>متقدم</summary>
+    <div class="settings-row" id="packsRow" style="cursor:pointer">
+      <div class="settings-row-left">
+        <div class="settings-icon" style="background:rgba(255,149,0,0.14); color:var(--orange);">✚</div>
+        <div><span class="settings-row-label">حزم عادات جاهزة</span><div class="field-hint">صباح، دراسة، صحة</div></div>
+      </div>
+      <span class="settings-row-arrow">›</span>
     </div>
     <div class="settings-section-title">البيانات</div>
     <div class="settings-row" id="exportRow">
@@ -290,7 +449,7 @@
       <span class="settings-row-arrow">›</span>
     </div>
     <div class="settings-row" id="importLoopRow">
-      <div class="settings-row-left"><div class="settings-icon" style="background:rgba(255,149,0,0.12); color:var(--orange);">L</div><span class="settings-row-label">استيراد من تطبيق Loop</span></div>
+      <div class="settings-row-left"><div class="settings-icon" style="background:rgba(255,149,0,0.12); color:var(--orange);">L</div><div><span class="settings-row-label">استيراد من تطبيق Loop</span><div class="field-hint">اختر ملفي Habits.csv وCheckmarks.csv معاً عشان يجي النوع والتكرار والأرقام</div></div></div>
       <span class="settings-row-arrow">›</span>
     </div>
     <div class="settings-row" id="restoreLocalRow">
@@ -298,7 +457,7 @@
       <span class="settings-row-arrow">›</span>
     </div>
     <input type="file" id="importFile" accept=".json,application/json" style="display:none">
-    <input type="file" id="importLoopFile" accept=".json,.csv" style="display:none">
+    <input type="file" id="importLoopFile" accept=".json,.csv" multiple style="display:none">
     <div class="settings-section-title">التذكيرات الخلفية (Push)</div>
     <div class="settings-row"><div class="settings-row-left"><div class="settings-icon" style="background:rgba(255,149,0,0.12); color:var(--orange);">🔔</div><span class="settings-row-label">الحالة</span></div><span class="settings-row-value" id="pushState">—</span></div>
     <div class="settings-row" id="pushEnableRow"><div class="settings-row-left"><div class="settings-icon" style="background:rgba(0,122,255,0.12); color:var(--green);">✓</div><span class="settings-row-label">تفعيل التذكيرات</span></div><span class="settings-row-arrow">›</span></div>
@@ -306,13 +465,15 @@
     <div class="settings-row" id="pushDisableRow"><div class="settings-row-left"><div class="settings-icon" style="background:rgba(0,122,255,0.12); color:var(--orange);">✕</div><span class="settings-row-label">إيقاف التذكيرات الخلفية</span></div><span class="settings-row-arrow">›</span></div>
     <div class="settings-section-title">المزامنة والنسخ السحابي</div>
     <div class="settings-row"><div class="settings-row-left"><div class="settings-icon" style="background:rgba(0,122,255,0.12); color:var(--blue);">🔑</div><span class="settings-row-label">مفتاح المزامنة</span></div></div>
-    <div class="settings-row"><span class="settings-row-value" id="syncKeyShown" dir="ltr" style="word-break:break-all;font-size:12px;user-select:all;">—</span></div>
+    <div class="settings-row"><span class="settings-row-value" id="syncKeyShown" dir="ltr" style="word-break:break-all;font-size:12px;">—</span></div>
     <div class="settings-row" id="syncGenRow"><div class="settings-row-left"><div class="settings-icon" style="background:rgba(52,199,89,0.12); color:var(--green);">＋</div><span class="settings-row-label">إنشاء مفتاح جديد</span></div><span class="settings-row-arrow">›</span></div>
     <div class="settings-row" id="syncShareRow"><div class="settings-row-left"><div class="settings-icon" style="background:rgba(0,122,255,0.12); color:var(--blue);">🔗</div><span class="settings-row-label">مشاركة رابط الإعداد</span></div><span class="settings-row-arrow">›</span></div>
     <div class="settings-row" id="syncQrRow"><div class="settings-row-left"><div class="settings-icon" style="background:rgba(52,199,89,0.12); color:var(--green);">▦</div><span class="settings-row-label">عرض رمز QR</span></div><span class="settings-row-arrow">›</span></div>
     <div id="syncQrBox" style="display:none;text-align:center;padding:12px 0"></div>
     <div class="settings-row" id="syncPasteRow"><div class="settings-row-left"><div class="settings-icon" style="background:rgba(88,86,214,0.12); color:var(--indigo);">📥</div><span class="settings-row-label">لصق رابط أو مفتاح</span></div><span class="settings-row-arrow">›</span></div>
     <div class="settings-row" id="syncEnterRow"><div class="settings-row-left"><div class="settings-icon" style="background:rgba(88,86,214,0.12); color:var(--indigo);">⌨</div><span class="settings-row-label">إدخال مفتاح من جهاز آخر</span></div><span class="settings-row-arrow">›</span></div>
+    <div class="settings-row" id="syncShowRow" role="button" tabindex="0"><div class="settings-row-left"><div class="settings-icon" style="background:rgba(0,122,255,0.12); color:var(--blue);">👁</div><span class="settings-row-label" id="syncShowLabel">إظهار المفتاح</span></div><span class="settings-row-arrow">›</span></div>
+    <div class="settings-row" id="syncSaveRow" role="button" tabindex="0"><div class="settings-row-left"><div class="settings-icon" style="background:rgba(52,199,89,0.12); color:var(--green);">💾</div><span class="settings-row-label">حفظ المفتاح كملف</span></div><span class="settings-row-arrow">›</span></div>
     <div class="settings-row" id="syncCopyRow"><div class="settings-row-left"><div class="settings-icon" style="background:rgba(255,149,0,0.12); color:var(--orange);">⧉</div><span class="settings-row-label">نسخ المفتاح</span></div><span class="settings-row-arrow">›</span></div>
     <div class="settings-row" id="syncBackupRow"><div class="settings-row-left"><div class="settings-icon" style="background:rgba(0,122,255,0.12); color:var(--blue);">↑</div><span class="settings-row-label">نسخ للسحابة الآن</span></div><span class="settings-row-arrow">›</span></div>
     <div class="settings-row" id="syncRestoreRow"><div class="settings-row-left"><div class="settings-icon" style="background:rgba(175,82,222,0.12); color:var(--purple);">↓</div><span class="settings-row-label">استعادة من السحابة</span></div><span class="settings-row-arrow">›</span></div>
@@ -323,6 +484,9 @@
     <div class="settings-section-title">حول</div>
     <div class="settings-row"><div class="settings-row-left"><div class="settings-icon" style="background:rgba(175,82,222,0.12); color:var(--purple);">i</div><span class="settings-row-label">عاداتي برو</span></div><span class="settings-row-value" id="aboutBuild">—</span></div>
     <div class="settings-row"><div class="settings-row-left"><div class="settings-icon" style="background:rgba(52,199,89,0.12); color:var(--green);">✓</div><span class="settings-row-label">يعمل بدون إنترنت</span></div><span class="settings-row-value" id="offlineState">…</span></div>
+    <div class="settings-section-title">إخفاء أجزاء</div>
+    <div id="hideList"></div>
+    </details>
   </div>
 </div>
 
@@ -332,6 +496,7 @@
     <button type="button" class="action-sheet-btn" id="actionComplete">✓ إكمال</button>
     <button type="button" class="action-sheet-btn" id="actionSlip" style="display:none">✗ سجّل زلّة</button>
     <button type="button" class="action-sheet-btn" id="actionSkip">⏭ تخطي اليوم</button>
+    <button type="button" class="action-sheet-btn" id="actionPause">⏸ إيقاف العادة مؤقتاً</button>
     <button type="button" class="action-sheet-btn danger" id="actionClear">مسح الحالة</button>
   </div>
   <div class="action-sheet-group">
@@ -354,10 +519,11 @@
   <span id="toastText"></span>
 </div>
 
-<script src="app.js?b=19"></script>
-<script src="qr.js?b=19"></script>
-<script src="version.js?b=19"></script>
-<script src="sync.js?b=19"></script>
-<script src="push.js?b=19"></script>
+<script src="app.js?b=40"></script>
+<script src="qr.js?b=40"></script>
+<script src="version.js?b=40"></script>
+<script src="sync.js?b=40"></script>
+<script src="push.js?b=40"></script>
+<script src="boot.js?b=40"></script>
 </body>
 </html>
