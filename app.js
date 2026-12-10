@@ -1176,6 +1176,73 @@ const Habits = {
     if (typeof r !== 'number') return false;
     return r > DateUtils.parse(dateStr).getTime() + 72 * 3600 * 1000;
   },
+  // عائلة «صامد» (حكم المجلس): أيام مقاومة العادات السلبية — عدّاد تراكمي يبقى بعد الزلة، لا سلسلة مهددة بالصفر
+  resistedDays(honest) {
+    let n = 0;
+    State.habits.forEach(h => {
+      if (h.hType !== 'negative') return;
+      Object.keys(h.completions).forEach(d => {
+        if (this.dayState(h, d) === 'done' && !(honest && this.isLateRecord(h, d))) n++;
+      });
+    });
+    return n;
+  },
+  // عائلة «مثابر»: أيام بلغت فيها عادة كمية هدفها
+  quantDoneDays(honest) {
+    let n = 0;
+    State.habits.forEach(h => {
+      if (h.hType !== 'quant') return;
+      Object.keys(h.completions).forEach(d => {
+        const v = h.completions[d];
+        if (typeof v === 'number' && this.quantDone(h, v) && !(honest && this.isLateRecord(h, d))) n++;
+      });
+    });
+    return n;
+  },
+  // عائلة «منتظم»: نسبة الالتزام في آخر 30 يوماً (أيام مجدولة غير محايدة، بلا المزروع). مقياس الإنجازات فهو صادق دائماً
+  adherence30() {
+    const today = DateUtils.startOfDay(new Date());
+    let sched = 0, done = 0;
+    State.habits.forEach(h => {
+      for (let i = 0; i < 30; i++) {
+        const d = DateUtils.addDays(today, -i);
+        if (!this.existedOn(h, d) || !this.isScheduled(h, d)) continue;
+        const ds = DateUtils.format(d);
+        const st = this.dayState(h, ds);
+        if (st === 'rest' || st === 'pending') continue;
+        sched++;
+        if (st === 'done' && !this.isLateRecord(h, ds)) done++;
+      }
+    });
+    return sched ? Math.round((done / sched) * 100) : 0;
+  },
+  // «العودة»: إكمال خلال يومين من كسر سلسلة 7+ أيام (يومي/أيام محددة/فترات؛ جدول التكرار الأسبوعي سلسلته أسابيع فلا يدخل)
+  comebacks() {
+    let n = 0;
+    const today = DateUtils.startOfDay(new Date());
+    State.habits.forEach(h => {
+      if (h.schedule.type === 'frequency') return;
+      const created = DateUtils.startOfDay(new Date(h.createdAt));
+      let run = 0, armedAt = null, safety = 0;
+      for (let cursor = new Date(created); cursor <= today && safety < 5000; cursor = DateUtils.addDays(cursor, 1), safety++) {
+        if (!this.isScheduled(h, cursor)) continue;
+        const ds = DateUtils.format(cursor);
+        let st = this.dayState(h, ds);
+        if (st === 'done' && this.isLateRecord(h, ds)) st = 'missed'; // المزروع لا يبني سلسلة ولا عودة
+        if (st === 'done') {
+          if (armedAt && (cursor - armedAt) <= 2 * 86400000) n++;
+          armedAt = null;
+          run++;
+        } else if (st === 'rest' || st === 'pending') {
+          // محايد
+        } else {
+          if (run >= 7) armedAt = cursor;
+          run = 0;
+        }
+      }
+    });
+    return n;
+  },
   // يوم يدخل في الحساب: مجدول وموجود والعادة ليست في يوم راحة
   countsOn(habit, date) {
     return this.isScheduled(habit, date) && this.existedOn(habit, date) && this.dayState(habit, DateUtils.format(date)) !== 'rest';
@@ -1555,27 +1622,35 @@ const Notifications = {
 ============================================================ */
 // retired: إنجاز متقاعد (يكافئ سلوكاً ضعيفاً أو مكرر). ما يُفتح من جديد ويظل ظاهراً لمن فتحه
 // إنجازات مقياسية (حكم المجلس): metric = حقل في سياق الإنجازات و goal = الهدف، و check يُشتق منهما — مصدر واحد
-const metricAch = (id, icon, title, desc, metric, goal) => ({ id, icon, title, desc, metric, goal, check: (s, ctx) => ctx[metric] >= goal });
+const metricAch = (id, icon, title, desc, metric, goal, level) => ({ id, icon, title, desc, metric, goal, level, check: (s, ctx) => ctx[metric] >= goal });
 
 const ACHIEVEMENTS = [
   metricAch('first_habit', '🌱', 'البداية', 'أضف عادتك الأولى', 'habitsCount', 1),
   metricAch('five_habits', '📚', 'مكتبة', '5 عادات بدأت تسجل فيها', 'habitsStarted', 5),
-  metricAch('streak_7', '🔥', 'أسبوع كامل', 'سلسلة 7 أيام', 'maxStreak', 7),
-  metricAch('streak_14', '🔥', 'أسبوعان', 'سلسلة 14 يوم', 'maxStreak', 14),
-  metricAch('streak_21', '🔥', 'ثلاثة أسابيع', 'سلسلة 21 يوم', 'maxStreak', 21),
-  metricAch('streak_30', '🏆', 'بطل', 'سلسلة 30 يوم', 'maxStreak', 30),
-  metricAch('streak_60', '🏆', 'شهران', 'سلسلة 60 يوم', 'maxStreak', 60),
-  metricAch('streak_100', '💎', 'أسطورة', 'سلسلة 100 يوم', 'maxStreak', 100),
-  metricAch('streak_365', '⭐', 'سنة كاملة', 'سلسلة 365 يوم', 'maxStreak', 365),
-  metricAch('total_100', '💯', 'مئة', '100 إكمال', 'totalCompletions', 100),
-  metricAch('total_250', '🎯', 'مئتان وخمسون', '250 إكمال', 'totalCompletions', 250),
-  metricAch('total_500', '🎖️', 'محترف', '500 إكمال', 'totalCompletions', 500),
-  metricAch('total_1000', '👑', 'الملك', '1000 إكمال', 'totalCompletions', 1000),
-  metricAch('total_2000', '🏅', 'ألفان', '2000 إكمال', 'totalCompletions', 2000),
+  metricAch('streak_7', '🔥', 'أسبوع كامل', 'سلسلة 7 أيام', 'maxStreak', 7, 'bronze'),
+  metricAch('streak_14', '🔥', 'أسبوعان', 'سلسلة 14 يوم', 'maxStreak', 14, 'bronze'),
+  metricAch('streak_21', '🔥', 'ثلاثة أسابيع', 'سلسلة 21 يوم', 'maxStreak', 21, 'bronze'),
+  metricAch('streak_30', '🏆', 'بطل', 'سلسلة 30 يوم', 'maxStreak', 30, 'silver'),
+  metricAch('streak_45', '⚡', 'عزيمة', 'سلسلة 45 يوم', 'maxStreak', 45, 'silver'),
+  metricAch('streak_60', '🏆', 'شهران', 'سلسلة 60 يوم', 'maxStreak', 60, 'silver'),
+  metricAch('streak_75', '☄️', 'ثبات', 'سلسلة 75 يوم', 'maxStreak', 75, 'silver'),
+  metricAch('streak_100', '💎', 'أسطورة', 'سلسلة 100 يوم', 'maxStreak', 100, 'gold'),
+  metricAch('streak_365', '⭐', 'سنة كاملة', 'سلسلة 365 يوم', 'maxStreak', 365, 'gold'),
+  metricAch('total_100', '💯', 'مئة', '100 إكمال', 'totalCompletions', 100, 'bronze'),
+  metricAch('total_250', '🎯', 'مئتان وخمسون', '250 إكمال', 'totalCompletions', 250, 'bronze'),
+  metricAch('total_500', '🎖️', 'محترف', '500 إكمال', 'totalCompletions', 500, 'bronze'),
+  metricAch('total_1000', '👑', 'الملك', '1000 إكمال', 'totalCompletions', 1000, 'silver'),
+  metricAch('total_2000', '🏅', 'ألفان', '2000 إكمال', 'totalCompletions', 2000, 'gold'),
   metricAch('perfect_day', '✨', 'يوم مثالي', 'أكمل كل عادات اليوم (3 عادات أو أكثر)', 'perfectDays', 1),
   // حكم المجلس: الأسبوع الذهبي بالإجمالي (نموذج Duolingo) لا بالتتابع — يوم الراحة المحايد لا يكسره
   metricAch('perfect_week', '🌟', 'أسبوع ذهبي', '7 أيام مثالية مجموعها', 'perfectDays', 7),
   metricAch('strong_habit', '💪', 'قوي', 'عادة عمرها 14+ يوم بقوة 90%+', 'maxStrength', 90),
+  // عائلات الأنواع (حكم المجلس — إجابة 6: قواعد مختلفة لكل نوع عادة) + إنجاز التعافي
+  metricAch('resist_7', '🛡️', 'صامد', 'قاوم عادة سلبية 7 مرات', 'resistedTotal', 7),
+  metricAch('resist_30', '🪨', 'صخرة', 'قاوم عادة سلبية 30 مرة', 'resistedTotal', 30),
+  metricAch('quant_30', '📈', 'مثابر', 'أكمل عادة كمية 30 مرة', 'quantTotal', 30),
+  metricAch('regular80', '🗓️', 'منتظم', 'التزام 80% أو أكثر في آخر 30 يوم', 'adherence30', 80),
+  metricAch('comeback', '🔄', 'العودة', 'أكملت خلال يومين من كسر سلسلة 7+ أيام', 'comebacks', 1),
   { id: 'skip_master', retired: true, icon: '⏭️', title: 'متوازن', desc: 'استخدم تخطي اليوم 5 مرات', check: (s, ctx) => ctx.totalSkips >= 5 },
   metricAch('journal_keeper', '📝', 'كاتب', 'ملاحظات في 10 أيام مختلفة', 'totalJournals', 10),
   metricAch('early_bird', '🌅', 'مبكر النشاط', 'أكمل قبل 9 صباحاً', 'earlyCompletes', 1),
@@ -1739,6 +1814,10 @@ const Achievements = {
       totalJournals: Habits.totalJournals(),
       maxStrength: Habits.maxStrength(),
       perfectDays: perfect.count,
+      resistedTotal: Habits.resistedDays(true),
+      quantTotal: Habits.quantDoneDays(true),
+      adherence30: Habits.adherence30(),
+      comebacks: Habits.comebacks(),
       earlyCompletes: el.early,
       lateCompletes: el.late
     };
@@ -2579,6 +2658,7 @@ const UI = {
       <div class="achievement-card ${a.unlocked ? '' : 'locked'}">
         <div class="achievement-icon">${a.icon}</div>
         <div class="achievement-title">${a.title}</div>
+        ${a.level ? `<span class="ach-level ach-level-${a.level}">${({ bronze: 'برونزي', silver: 'فضي', gold: 'ذهبي' })[a.level]}</span>` : ''}
         <div class="achievement-desc">${a.desc}</div>
         ${(!a.unlocked && a.metric) ? `<div class="ach-progress"><div class="ach-progress-fill" style="width:${Math.round(a.cur / a.goal * 100)}%"></div></div><div class="achievement-desc">${a.cur} / ${a.goal}</div>` : ''}
       </div>
