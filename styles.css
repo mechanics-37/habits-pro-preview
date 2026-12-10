@@ -618,3 +618,13 @@ select.text-input { appearance: auto; }
 .ach-level-bronze { background: rgba(205,127,50,0.18); color: #b07030; }
 .ach-level-silver { background: rgba(160,160,170,0.22); color: #8e8e93; }
 .ach-level-gold { background: rgba(255,215,0,0.22); color: #b8860b; }
+
+/* قسم «المجمّدة» (حكم المجلس بند 11): عادات بلا تسجيل 30+ يوم */
+.frozen-section { margin-top: var(--sp-5); padding: var(--sp-4); border: 1.5px dashed var(--hairline-strong); border-radius: var(--radius); }
+.frozen-title { font-weight: 700; font-size: var(--fs-md); color: var(--text-2); }
+.frozen-sub { font-size: var(--fs-xs); color: var(--text-3); margin: var(--sp-1) 0 var(--sp-3); line-height: 1.6; }
+.frozen-row { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); padding: var(--sp-2) 0; border-top: 1px solid var(--hairline); }
+.frozen-row:first-of-type { border-top: none; }
+.frozen-row-name { color: var(--text-2); opacity: .75; font-weight: 600; cursor: pointer; }
+.frozen-revive { border: 1px solid var(--blue); color: var(--blue); background: transparent; border-radius: 999px; padding: 6px 14px; font-size: var(--fs-sm); font-weight: 700; font-family: inherit; cursor: pointer; }
+.frozen-revive:active { background: rgba(47, 107, 255, 0.12); }
