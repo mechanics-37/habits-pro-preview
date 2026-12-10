@@ -1,6 +1,6 @@
 /* حارس الفتح: لو الملفات ما تطابقت (نسخة قديمة مخزنة) أو التطبيق ما اشتغل، نمسح الكاش مرة ونعيد التحميل.
    لو استمر الخطأ نعرض رسالة واضحة. EXPECTED_BUILD يُرفع مع version.js عند كل نشر */
-window.EXPECTED_BUILD = 'v38';
+window.EXPECTED_BUILD = 'v39';
 window.addEventListener('load', function () {
   setTimeout(function () {
     if (window.__booted && window.APP_BUILD === window.EXPECTED_BUILD) return;
