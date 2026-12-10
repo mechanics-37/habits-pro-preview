@@ -1070,9 +1070,33 @@ const Habits = {
   existedOn(habit, date) { return date >= DateUtils.startOfDay(new Date(habit.createdAt)); },
   // ---- الإيقاف المؤقت: أيام الإيقاف محايدة (مثل يوم الراحة): لا تكسر السلسلة ولا تُحسب ولا تصل تذكيرات ----
   isPausedOn(habit, dateStr) {
-    return (habit.pauses || []).some(p => dateStr >= p[0] && (p[1] === null || dateStr <= p[1]));
+    if ((habit.pauses || []).some(p => dateStr >= p[0] && (p[1] === null || dateStr <= p[1]))) return true;
+    const f = this._frozenSince(habit);
+    return f !== '' && dateStr >= f; // نافذة التجميد محايدة من لحظة دخوله
   },
-  isPaused(habit) { return (habit.pauses || []).some(p => p[1] === null); },
+  isManuallyPaused(habit) { return (habit.pauses || []).some(p => p[1] === null); },
+  isPaused(habit) { return this.isManuallyPaused(habit) || this.isFrozen(habit); },
+  // «التجميد» (حكم المجلس بند 11 وقرارا محمد 10 ديسمبر): عادة عمرها 30+ يوم ومرّ عليها 30 يوماً
+  // بلا أي تسجيل (أي إدخال في completions — مكتمل أو تخطٍّ أو زلة أو رقم — يُعتد به مهما كان
+  // مصدره) تدخل التجميد: تختفي من القوائم النشطة، أيامها منذ لحظة التجميد محايدة مثل الإيقاف
+  // المؤقت، وترجع تلقائياً بأول تسجيل جديد. مشتقة من البيانات فقط (بلا حقل مخزن) فتُحسب
+  // بالمنطق نفسه على كل الأجهزة فلا تتعارض مع المزامنة.
+  _frozenSince(habit) {
+    return this._getCached(habit, 'frzSince', () => {
+      const DAY = 86400000;
+      const today = DateUtils.startOfDay(new Date());
+      const created = DateUtils.startOfDay(new Date(habit.createdAt));
+      if (today - created < 30 * DAY) return '';
+      let last = created.getTime();
+      for (const d in habit.completions) {
+        const t = DateUtils.startOfDay(DateUtils.parse(d)).getTime();
+        if (t > last) last = t;
+      }
+      const since = new Date(last + 30 * DAY);
+      return since <= today ? DateUtils.format(since) : '';
+    });
+  },
+  isFrozen(habit) { return this._frozenSince(habit) !== ''; },
   pause(habit) {
     if (this.isPaused(habit)) return;
     habit.pauses = habit.pauses || [];
@@ -1516,7 +1540,7 @@ const Habits = {
     return this.isDoneOn(habit, DateUtils.todayStr());
   },
   getDisplayList() {
-    let list = [...State.habits];
+    let list = [...State.habits].filter(h => !this.isFrozen(h)); // المجمدة لها قسمها أسفل القائمة
     const today = new Date();
     const todayStr = DateUtils.todayStr();
     if (State.activeFilter !== 'all') {
@@ -2209,6 +2233,7 @@ const UI = {
     const todayStr = DateUtils.todayStr();
     const counts = { all: 0, today: 0, pending: 0, strong: 0, weak: 0 };
     State.habits.forEach(h => {
+      if (Habits.isFrozen(h)) return; // المجمدة خارج العدادات
       counts.all++;
       const scheduled = Habits.isScheduled(h, today);
       const isDone = Habits.isDoneOn(h, todayStr);
@@ -2315,6 +2340,7 @@ const UI = {
     if (habits.length === 0) {
       listHeader.style.display = 'none';
       list.innerHTML = `<div class="empty-state"><div class="empty-illustration" style="background:linear-gradient(135deg, var(--text-3), var(--text-2));"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg></div><div class="empty-title">لا توجد عادات</div><div class="empty-text">لا توجد عادات مطابقة للفلتر الحالي.</div></div>`;
+      this.renderFrozenSection(list);
       return;
     }
     listHeader.style.display = 'flex';
@@ -2331,6 +2357,15 @@ const UI = {
       requestAnimationFrame(more);
     };
     if (habits.length > FIRST) requestAnimationFrame(more);
+    this.renderFrozenSection(list);
+  },
+  // قسم «المجمّدة»: عادات بلا أي تسجيل من 30+ يوم (حكم المجلس بند 11). الاسم يفتح التفاصيل والزر يرجعها.
+  renderFrozenSection(listEl) {
+    const old = document.getElementById('frozenSection'); if (old) old.remove();
+    const frozen = State.habits.filter(h => Habits.isFrozen(h));
+    if (!frozen.length) return;
+    const rows = frozen.map(h => `<div class="frozen-row"><span class="frozen-row-name" data-action="open-detail" data-habit-id="${h.id}" role="button" tabindex="0">${escapeHtml(h.name)}</span><button type="button" class="frozen-revive" data-action="revive-frozen" data-habit-id="${h.id}">❄️ رجّعها</button></div>`).join('');
+    listEl.insertAdjacentHTML('beforeend', `<div class="frozen-section" id="frozenSection"><div class="frozen-title">❄️ مجمّدة (${frozen.length})</div><div class="frozen-sub">عادات ما اتسجلت من 30 يوم أو أكثر — أيامها محايدة ولا تنقصك. سجّلها وترجع تلقائياً.</div>${rows}</div>`);
   },
   renderHabitCard(habit, index) {
     const streak = Habits.calculateStreak(habit);
@@ -2514,7 +2549,7 @@ const UI = {
   renderFocusView() {
     const today = new Date();
     const todayStr = DateUtils.todayStr();
-    const scheduled = Habits.orderStacked(State.habits.filter(h => Habits.isScheduled(h, today)));
+    const scheduled = Habits.orderStacked(State.habits.filter(h => Habits.isScheduled(h, today) && !Habits.isFrozen(h)));
     const container = this.el('otherView');
     if (scheduled.length === 0) {
       container.innerHTML = `<div class="focus-view"><div class="focus-intro"><div class="focus-intro-title">يوم راحة</div><div class="focus-intro-sub">لا توجد عادات مجدولة اليوم</div></div></div>`;
@@ -3011,16 +3046,30 @@ const UI = {
   },
   renderPauseBtn(h) {
     const b = this.el('detailPause'); if (!b) return;
-    const p = Habits.isPaused(h);
-    b.textContent = p ? '▶ استئناف العادة' : '⏸ إيقاف مؤقت';
-    b.classList.toggle('on', p);
+    const frozen = Habits.isFrozen(h);
+    const p = Habits.isManuallyPaused(h);
+    b.textContent = frozen ? '❄️ إرجاع من التجميد' : (p ? '▶ استئناف العادة' : '⏸ إيقاف مؤقت');
+    b.classList.toggle('on', p || frozen);
     const n = this.el('detailPauseNote');
-    if (n) n.textContent = p ? 'موقوفة: أيامها لا تكسر السلسلة ولا تنقص القوة، وما تصلك تذكيرات.' : '';
+    if (n) n.textContent = frozen ? 'مجمدة: ما اتسجلت من 30+ يوم. أيامها محايدة وما يصلها تذكير — سجّلها وترجع تلقائياً.' : (p ? 'موقوفة: أيامها لا تكسر السلسلة ولا تنقص القوة، وما تصلك تذكيرات.' : '');
   },
   togglePause(habitId) {
     const h = Habits.getById(habitId); if (!h) return;
-    if (Habits.isPaused(h)) { Habits.resume(h); this.toast('رجعت العادة ✓', 'success'); }
+    if (Habits.isFrozen(h)) { this.reviveFrozen(habitId); return; }
+    if (Habits.isManuallyPaused(h)) { Habits.resume(h); this.toast('رجعت العادة ✓', 'success'); }
     else { Habits.pause(h); this.toast('تم الإيقاف المؤقت. سلسلتك محفوظة', 'success'); }
+    Notifications.scheduleAll();
+    if (State.detailHabitId) this.openDetail(habitId);
+    this.render();
+  },
+  // إرجاع عادة مجمدة: تسجيل تخطٍّ صادق مختوم لليوم يكسر نافذة الـ30 يوماً فتخرج من التجميد فوراً.
+  // تخطٍّ لا إكمال حتى لا يدّعي إنجاز يوم لم يحدث؛ وهو «تسجيل» بمعنى قراره (ترجع لو سجلت).
+  reviveFrozen(habitId) {
+    const h = Habits.getById(habitId); if (!h || !Habits.isFrozen(h)) return;
+    Habits.setCompletion(h, DateUtils.todayStr(), 'skipped');
+    if (Habits.isManuallyPaused(h)) Habits.resume(h);
+    Feedback.haptic(15);
+    this.toast(`رجعت «${h.name}» من التجميد ✓`, 'success');
     Notifications.scheduleAll();
     if (State.detailHabitId) this.openDetail(habitId);
     this.render();
@@ -3097,7 +3146,8 @@ const UI = {
           } else if (status === 'skipped') {
             if (Habits._skipIsFree(habit, dateStr)) { statusLabel = '⏭ يوم راحة'; statusClass = 'skipped'; }
             else { statusLabel = '⏭ تخطّي (فوق الحد، يكسر السلسلة)'; statusClass = 'slipped'; }
-          } else if (i === 0) statusLabel = 'بانتظار الإكمال';
+          } else if (Habits.isPausedOn(habit, dateStr)) { statusLabel = Habits.isFrozen(habit) ? '❄️ مجمدة (محايد)' : '⏸ موقوفة (محايد)'; statusClass = 'skipped'; }
+          else if (i === 0) statusLabel = 'بانتظار الإكمال';
           else statusLabel = '✗ غير مكتمل';
         } else if (Habits.isMulti(habit) && Habits.logCount(habit, dateStr) > 0 && status !== 'completed') {
           const n = Habits.logCount(habit, dateStr);
@@ -3116,6 +3166,7 @@ const UI = {
           else { statusLabel = '⏭ تخطّي (فوق الحد، يكسر السلسلة)'; statusClass = 'slipped'; }
         }
         else if (habit.hType === 'negative' && status === 'slipped') { statusLabel = '✗ زلّة'; statusClass = 'slipped'; }
+        else if (Habits.isPausedOn(habit, dateStr)) { statusLabel = Habits.isFrozen(habit) ? '❄️ مجمدة (محايد)' : '⏸ موقوفة (محايد)'; statusClass = 'skipped'; }
         else if (i === 0) statusLabel = 'بانتظار الإكمال';
         else if (habit.hType === 'negative') statusLabel = 'لم يُسجَّل';
         else statusLabel = '✗ غير مكتمل';
@@ -3453,6 +3504,8 @@ const Events = {
     }, true);
     // تفويض النقر الرئيسي
     document.addEventListener('click', (e) => {
+      const reviveBtn = e.target.closest('[data-action="revive-frozen"]');
+      if (reviveBtn) { UI.reviveFrozen(reviveBtn.dataset.habitId); return; }
       const dayCell = e.target.closest('[data-action="toggle-day"]');
       if (dayCell) {
         const habitId = dayCell.dataset.habitId;
