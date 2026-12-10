@@ -1,5 +1,5 @@
 /* عاداتي برو — عامل الخدمة للعمل دون إنترنت */
-importScripts('version.js?b=19');
+importScripts('version.js?b=40');
 const CACHE = 'habits-pro-' + self.APP_BUILD;
 const ASSETS = [
   './',
@@ -9,6 +9,7 @@ const ASSETS = [
   'qr.js',
   'sync.js',
   'push.js',
+  'boot.js',
   'version.js',
   'manifest.webmanifest',
   'icon.svg',
@@ -29,9 +30,13 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
-      .then(() => self.clients.claim())
-      .then(() => self.clients.matchAll({ type: 'window' }))
+      .then((keys) => {
+        // تنبيه "تم التحديث" فقط لو كان في نسخة قديمة فعلاً (مو أول تثبيت)
+        const old = keys.filter((k) => k !== CACHE && k.indexOf('habits-pro-') === 0);
+        return Promise.all(old.map((k) => caches.delete(k))).then(() => old.length > 0);
+      })
+      .then((wasUpdate) => self.clients.claim().then(() => wasUpdate))
+      .then((wasUpdate) => wasUpdate ? self.clients.matchAll({ type: 'window' }) : [])
       .then((list) => list.forEach((c) => { try { c.postMessage({ type: 'sw-updated' }); } catch (e) {} }))
   );
 });
